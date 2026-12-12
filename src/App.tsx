@@ -1732,7 +1732,7 @@ function Editor({ start }: { start: Start }) {
     isEr && { icon: 'import', title: 'Importar SQL', label: 'Importar SQL', onClick: () => setShowImport(true) },
     isEr && { icon: 'database', title: 'Generar SQL', label: 'Generar SQL', onClick: () => setShowDdl(true) },
     { icon: 'image', title: 'Convertir la imagen de una tabla o de un diagrama ER o de flujo', label: 'Desde imagen', onClick: () => setShowImage(true) },
-    { icon: 'export', title: 'Exportar a PNG, PDF, JPEG, SVG, WebP, HTML, XML o JSON', label: 'Exportar', onClick: onExport, disabled: !nodes.length },
+    { icon: 'export', title: 'Exportar a PNG, PDF, JPEG, SVG, WebP, HTML, XML, Mermaid o JSON', label: 'Exportar', onClick: onExport, disabled: !nodes.length },
     'spacer',
     { icon: 'panelLeft', title: 'Mostrar u ocultar el panel de elementos', onClick: () => setShowLeft((v) => !v), active: showLeft },
     { icon: 'panelRight', title: 'Mostrar u ocultar el panel de propiedades', onClick: () => setShowRight((v) => !v), active: showRight },

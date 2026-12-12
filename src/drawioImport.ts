@@ -595,7 +595,7 @@ class PageReader {
     const [x, y] = [c.style.get(`${prefix}X`), c.style.get(`${prefix}Y`)].map((v) => (v === undefined ? NaN : Number(v)));
     if (!Number.isFinite(x) || !Number.isFinite(y)) return undefined;
     const away = { l: x, r: 1 - x, t: y, b: 1 - y };
-    const side = (Object.keys(away) as (keyof typeof away)[]).reduce((a, b) => (away[b] < away[a] ? b : a));
+    const side = (['r', 't', 'b'] as const).reduce<keyof typeof away>((a, b) => (away[b] < away[a] ? b : a), 'l');
     // draw.io turns the connection points of the queue with it.
     return node.type === 'shape' && node.data.shape === 'queue' ? { l: 't', t: 'r', r: 'b', b: 'l' }[side] : side;
   }

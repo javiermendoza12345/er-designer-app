@@ -80,12 +80,15 @@ export function htmlToText(html: string): string {
     html
       .replace(/[\r\n\t ]+/g, ' ')
       .replace(/<(style|script|title)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
-      .replace(/<(?:br|hr)\b[^>]*>/gi, '\u0001')
+      // The spaces are already single, so from here \r is the mark of a <br> and \n that of a block.
+      .replace(/<(?:br|hr)\b[^<>]*>/gi, '\r')
+      .replace(/<\/?(?:p|div|li|ul|ol|h\d|tr|table|tbody|blockquote)\b[^<>]*>/gi, '\n')
       // One after another, the end of a block and the start of the next are a single line break.
-      .replace(/(?:\s*<\/?(?:p|div|li|ul|ol|h\d|tr|table|tbody|blockquote)\b[^>]*>\s*)+/gi, '\n')
+      .replace(/ ?\n ?/g, '\n')
+      .replace(/\n+/g, '\n')
       // A line break right before the end of a block is that same line, unless the block had nothing else.
-      .replace(/\n\u0001\n/g, '\n\n')
-      .replace(/\u0001\n?/g, '\n')
+      .replaceAll('\n\r\n', '\n\n')
+      .replace(/\r\n?/g, '\n')
       .replace(/<\/td>\s*<td\b[^>]*>/gi, ' ')
       .replace(/<\/?[a-z][^<>]*>/gi, ''),
   )
