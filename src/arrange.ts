@@ -278,6 +278,86 @@ function alignClose(boxes: Box[], axis: 'x' | 'y', tolerance: number): void {
 
 const isFrame = (n: AppNode) => n.type === 'shape' && CONTAINER_SHAPES.has(n.data.shape);
 
+/** The innermost frame each element is in (by its center), for elements and for the frames themselves. */
+export function framesOf(nodes: AppNode[], fontSize: number): Map<string, string> {
+  const boxes = nodes.map((n) => ({ n, ...n.position, ...tableSize(n, fontSize) }));
+  const frames = boxes.filter((b) => isFrame(b.n)).sort((a, b) => a.width * a.height - b.width * b.height);
+  const parents = new Map<string, string>();
+  for (const b of boxes) {
+    const [cx, cy] = [b.x + b.width / 2, b.y + b.height / 2];
+    const own = frames.indexOf(b);
+    // A frame only goes inside a bigger one, so there are no cycles.
+    const parent = frames.find((f, i) => i > own && cx > f.x && cx < f.x + f.width && cy > f.y && cy < f.y + f.height);
+    if (parent) parents.set(b.n.id, parent.n.id);
+  }
+  return parents;
+}
+
+/** Everything inside those frames, at any depth. */
+export function contentsOf(frameIds: Set<string>, nodes: AppNode[], fontSize: number): Set<string> {
+  const parents = framesOf(nodes, fontSize);
+  const found = new Set<string>();
+  for (const n of nodes) {
+    for (let p = parents.get(n.id); p; p = parents.get(p)) if (frameIds.has(p)) found.add(n.id);
+  }
+  return found;
+}
+
+/** Room a frame leaves around its contents; the title goes on top. */
+const FRAME_PAD = { side: 36, top: 60, bottom: 36 };
+
+/**
+ * Arranges what is inside each frame first, and then the frames as if they were single elements,
+ * so no element leaves its environment and no two environments overlap.
+ */
+function arrangeFrames(id: ArrangeId, nodes: AppNode[], edges: AppEdge[], options: { fontSize: number; kind: DiagramKind; spacing: Spacing }): AppNode[] {
+  const parents = framesOf(nodes, options.fontSize);
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const childrenOf = (parent?: string) => nodes.filter((n) => parents.get(n.id) === parent).map((n) => n.id);
+  const shift = (key: string, dx: number, dy: number) => {
+    const n = byId.get(key)!;
+    byId.set(key, { ...n, position: { x: n.position.x + dx, y: n.position.y + dy } });
+    for (const child of childrenOf(key)) shift(child, dx, dy);
+  };
+  const place = (parent?: string) => {
+    const ids = childrenOf(parent);
+    if (!ids.length) return;
+    for (const key of ids) if (isFrame(byId.get(key)!)) place(key);
+    // The element of this level that has (or is) the end of a line.
+    const here = new Set(ids);
+    const lift = (key: string) => {
+      let at: string | undefined = key;
+      while (at && !here.has(at)) at = parents.get(at);
+      return at;
+    };
+    const lines = edges.flatMap((e) => {
+      const [source, target] = [lift(e.source), lift(e.target)];
+      return source && target && source !== target ? [{ ...e, source, target } as AppEdge] : [];
+    });
+    const boxes = ids.map((key) => {
+      const n = byId.get(key)!;
+      return isFrame(n) ? ({ ...n, data: { ...n.data, shape: 'process' } } as AppNode) : n;
+    });
+    for (const n of arrange(id, boxes, lines, options).nodes) {
+      const old = byId.get(n.id)!.position;
+      shift(n.id, n.position.x - old.x, n.position.y - old.y);
+    }
+    if (!parent) return;
+    const b = bounds(
+      ids.map((key) => {
+        const n = byId.get(key)!;
+        const s = tableSize(n, options.fontSize);
+        return { id: key, ...n.position, w: s.width, h: s.height };
+      }),
+    );
+    const width = b.width + FRAME_PAD.side * 2;
+    const height = b.height + FRAME_PAD.top + FRAME_PAD.bottom;
+    byId.set(parent, { ...byId.get(parent)!, position: { x: b.left - FRAME_PAD.side, y: b.top - FRAME_PAD.top }, width, height, measured: { width, height } });
+  };
+  place();
+  return nodes.map((n) => byId.get(n.id)!);
+}
+
 /**
  * Rearranges a diagram. With `only`, just those elements move and the group stays where it was.
  * Lines are reconnected on the sides that face each other afterwards.
@@ -296,6 +376,8 @@ export function arrange(
   });
   const movable = nodes.filter((n) => !isFrame(n) && n.type !== 'lifeline' && (!only || only.has(n.id)));
   if (id === 'lines' || movable.length === 0) return reconnect(nodes);
+
+  if (kind === 'architecture' && !only && nodes.some(isFrame)) return reconnect(arrangeFrames(id, nodes, edges, options));
 
   const boxes: Box[] = movable.map((n) => {
     const size = tableSize(n, fontSize);

@@ -1,6 +1,6 @@
 import { dataTableLayout, flagOf } from './dataTable';
 import { columnIdFromHandle } from './ddl';
-import { lifelineHeaderHeight } from './diagramKinds';
+import { CONTAINER_SHAPES, SERVER_DEPTH, lifelineHeaderHeight } from './diagramKinds';
 import { tableSize } from './layout';
 import { isFormatted, labelHtml, noteBlocks } from './noteText';
 import { tablePaint, type TablePaint } from './tableLook';
@@ -62,6 +62,13 @@ const SHAPE_STYLES: Record<ShapeKind, string> = {
   action: 'rounded=1;arcSize=30;',
   bar: 'rounded=0;verticalLabelPosition=bottom;verticalAlign=top;',
   state: 'rounded=1;verticalAlign=top;',
+  service: 'shape=module;align=center;jettyWidth=16;jettyHeight=10;spacingLeft=14;',
+  webapp: 'shape=internalStorage;backgroundOutline=1;dx=0;dy=16;spacingTop=14;',
+  queue: 'shape=cylinder3;direction=south;boundedLbl=1;backgroundOutline=1;size=12;',
+  cache: 'shape=datastore;spacingTop=14;',
+  external: 'shape=ext;double=1;margin=4;',
+  zone: 'rounded=1;absoluteArcSize=1;arcSize=16;align=left;verticalAlign=top;spacingLeft=8;spacingTop=4;container=0;',
+  server: `shape=cube;size=${SERVER_DEPTH};align=left;verticalAlign=top;spacingLeft=${SERVER_DEPTH + 6};spacingTop=${SERVER_DEPTH + 2};container=0;`,
 };
 
 const MARKERS: Record<MarkerKind, [arrow: string, fill: number, size: number]> = {
@@ -85,6 +92,10 @@ function port(prefix: 'exit' | 'entry', handle: string | null | undefined): stri
   const at = SIDES[handle?.match(/(?:^|-)([trbl])$/)?.[1] ?? ''];
   return at ? `${prefix}X=${at[0]};${prefix}Y=${at[1]};${prefix}Dx=0;${prefix}Dy=0;` : '';
 }
+
+/** The queue is a cylinder turned with direction=south, and draw.io turns its connection points too. */
+const TURNED: Record<string, string> = { t: 'l', r: 't', b: 'r', l: 'b' };
+const sideOf = (n: AppNode, handle: string | null | undefined) => (n.type === 'shape' && n.data.shape === 'queue' && handle ? (TURNED[handle] ?? handle) : handle);
 
 /** Converts a diagram to a .drawio (XML) file that diagrams.net / draw.io can open and edit. */
 export function toDrawio(file: DiagramFile): string {
@@ -264,8 +275,8 @@ export function toDrawio(file: DiagramFile): string {
         vertex(
           id,
           data.shape === 'note' ? noteLabel(data, data.fontSize || style.fontSize) : htmlLabel(data.label),
-          `${SHAPE_STYLES[data.shape] ?? ''}whiteSpace=wrap;html=1;${look}${common}fillColor=${data.shape === 'boundary' || format?.noFill ? 'none' : data.fill};` +
-            `strokeColor=${format?.noStroke ? 'none' : data.stroke};${shapeExtras(format)}${letters(format, data.shape === 'package')}fontColor=${data.textColor};${font(data.fontFamily, data.fontSize)}`,
+          `${SHAPE_STYLES[data.shape] ?? ''}whiteSpace=wrap;html=1;${look}${common}fillColor=${CONTAINER_SHAPES.has(data.shape) || format?.noFill ? 'none' : data.fill};` +
+            `strokeColor=${format?.noStroke ? 'none' : data.stroke};${shapeExtras(format)}${letters(format, ['package', 'zone', 'server'].includes(data.shape))}fontColor=${data.textColor};${font(data.fontFamily, data.fontSize)}`,
           geometry(x, y, size.width, Math.max(20, size.height - below)),
         );
         break;
@@ -321,7 +332,7 @@ export function toDrawio(file: DiagramFile): string {
       edge(
         data.label,
         `${route}${data.dashed ? 'dashed=1;' : ''}${marker('start', data.startMarker)}${marker('end', data.endMarker)}` +
-          `${port('exit', e.sourceHandle)}${port('entry', e.targetHandle)}`,
+          `${port('exit', sideOf(source, e.sourceHandle))}${port('entry', sideOf(target, e.targetHandle))}`,
         ` source="${idOf(e.source)}" target="${idOf(e.target)}"`,
       );
       labelCell(id, data.startLabel, -0.8);

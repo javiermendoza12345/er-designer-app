@@ -1,6 +1,6 @@
 # ER Designer
 
-Editor de diagramas en el navegador: entidad-relación (con SQL de Oracle), diagramas de flujo y UML (clases, casos de uso, actividad / estados y secuencia) y tablas de datos para documentos. Arrastras los elementos, los acomodas, cambias fuentes y colores y exportas el diagrama a ocho formatos.
+Editor de diagramas en el navegador: entidad-relación (con SQL de Oracle), diagramas de flujo, UML (clases, casos de uso, actividad / estados y secuencia), arquitectura y tablas de datos para documentos. Arrastras los elementos, los acomodas, cambias fuentes y colores y exportas el diagrama a ocho formatos.
 
 ![Diagrama entidad-relación de una tienda en ER Designer, con el panel Estilo abierto](docs/img/entidad-relacion.png)
 
@@ -11,6 +11,8 @@ Editor de diagramas en el navegador: entidad-relación (con SQL de Oracle), diag
 | [![Diagrama de flujo con una decisión seleccionada](docs/img/flujo.png)](docs/img/flujo.png) | [![Diagrama de clases con herencia e interfaz](docs/img/uml-clases.png)](docs/img/uml-clases.png) |
 | **UML: secuencia** | **SQL de Oracle generado** |
 | [![Diagrama de secuencia con cuatro participantes](docs/img/uml-secuencia.png)](docs/img/uml-secuencia.png) | [![Script CREATE TABLE generado desde el diagrama](docs/img/sql-oracle.png)](docs/img/sql-oracle.png) |
+| **Arquitectura** | |
+| [![Diagrama de arquitectura con servicios, cola, caché y base de datos dentro de un ambiente](docs/img/arquitectura.png)](docs/img/arquitectura.png) | |
 
 ## Uso diario (sin servidor)
 
@@ -65,6 +67,7 @@ npm test           # pruebas automáticas (vitest)
 | UML: casos de uso | Actor, caso de uso, sistema (límite), nota | Asociación, «include», «extend», generalización |
 | UML: actividad / estados | Inicio, fin, acción, decisión/unión, fork/join, estado, partición, nota | Flujo / transición (con guardas como etiqueta, p. ej. `[sí]`) |
 | UML: secuencia | Participante, actor, nota | Mensajes síncronos, asíncronos, de respuesta y de creación, y mensajes a sí mismo |
+| Arquitectura | Servicio, aplicación, base de datos, cola / tema, caché, sistema externo, usuario, ambiente / red, servidor, nota | Llamada, mensaje / evento, ida y vuelta, conexión |
 | Tablas para documentos | Tabla de datos, nota | Flecha, línea |
 
 - **Figuras:** doble clic para escribir su texto (Enter guarda, Shift+Enter agrega una línea, Esc cancela). Se redimensionan arrastrando sus esquinas cuando están seleccionadas. Relleno, borde, color de texto, fuente y tamaño de letra en el panel derecho.
@@ -72,6 +75,7 @@ npm test           # pruebas automáticas (vitest)
 - **Decisiones:** las dos primeras líneas que salen de una decisión se etiquetan solas como **Sí** y **No** (en actividad, `[sí]` y `[no]`). Se cambian con doble clic sobre la línea, o con los botones rápidos Sí / No del panel.
 - **Etiquetas de líneas:** doble clic sobre cualquier línea para escribir su etiqueta.
 - **Secuencia:** los participantes comparten la misma línea superior y solo se mueven a los lados. Cada mensaje nuevo se coloca debajo del anterior; su orden se cambia con Subir / Bajar, y las líneas de vida se alargan solas.
+- **Arquitectura:** *Ambiente / red* y *Servidor* son marcos que agrupan lo que tienen dentro, también uno dentro de otro. Al arrastrar un marco desde su título o su borde se mueve todo su contenido, y *Organizar* acomoda cada marco por dentro sin sacar nada de él. Las líneas unen elementos, no marcos.
 
 ### Tablas de datos
 
@@ -113,7 +117,7 @@ Tablas sencillas de filas y columnas para documentos. Tienen su propio tipo de d
 | `src/diagramKinds.ts` | Tipos de diagrama, paleta de cada uno, tamaños y colores de las figuras, tipos de línea |
 | `src/NewDiagramDialog.tsx` | Ventana para elegir el tipo de diagrama nuevo |
 | `src/TableNode.tsx` | Cómo se dibuja una tabla |
-| `src/ShapeNode.tsx` | Figuras de flujo y UML (SVG), edición de texto con doble clic |
+| `src/ShapeNode.tsx` | Figuras de flujo, UML y arquitectura (SVG), edición de texto con doble clic |
 | `src/ClassNode.tsx` | Clase UML |
 | `src/DataTableNode.tsx`, `src/DataTableDialog.tsx` | Tabla de datos y su editor |
 | `src/dataTable.ts` | Lectura de tablas pegadas y copia para Word |

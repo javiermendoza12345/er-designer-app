@@ -163,7 +163,7 @@ function ShapeProperties({ node, onNodeChange, tools }: Props & { node: ShapeNod
   const isNote = shape === 'note';
   const several = tools.selected.length > 1;
   // Where the text of each figure goes unless it is changed.
-  const align = outside || shape === 'actor' || shape === 'boundary' || shape === 'state' ? undefined : { h: isNote ? ('left' as const) : ('center' as const), v: isNote || shape === 'package' ? ('top' as const) : ('middle' as const) };
+  const align = outside || shape === 'actor' || CONTAINER_SHAPES.has(shape) || shape === 'state' ? undefined : { h: isNote ? ('left' as const) : ('center' as const), v: isNote || shape === 'package' ? ('top' as const) : ('middle' as const) };
 
   return (
     <Inspector
@@ -192,7 +192,7 @@ function ShapeProperties({ node, onNodeChange, tools }: Props & { node: ShapeNod
                 <NoteEditor key={node.id} data={data} size={14} onChange={set} />
               ) : (
                 <label>
-                  {shape === 'state' ? 'Texto (1.ª línea = nombre del estado)' : outside ? 'Etiqueta (debajo)' : 'Texto'}
+                  {CONTAINER_SHAPES.has(shape) ? 'Título' : shape === 'state' ? 'Texto (1.ª línea = nombre del estado)' : outside ? 'Etiqueta (debajo)' : 'Texto'}
                   <textarea rows={3} value={data.label} onChange={(e) => set({ label: e.target.value })} />
                 </label>
               )}

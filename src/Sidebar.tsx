@@ -87,7 +87,7 @@ function Preview({ itemKey }: { itemKey: string }) {
       </svg>
     );
   }
-  if (itemKey === 'actor') {
+  if (itemKey === 'actor' || itemKey === 'user') {
     return (
       <svg width="44" height="32" viewBox="-7 0 44 32">
         <ShapeGraphic shape="actor" w={30} h={58} fill="#fff" stroke="#1f2937" />
@@ -103,7 +103,7 @@ function Preview({ itemKey }: { itemKey: string }) {
   const h = Math.max(d.height * scale, shape === 'bar' ? 5 : 8);
   return (
     <svg width="44" height="32" viewBox={`${(w - 44) / 2} ${(h - 32) / 2} 44 32`}>
-      <ShapeGraphic shape={shape} w={w} h={h} fill={d.fill} stroke={d.stroke} />
+      <ShapeGraphic shape={shape} w={w} h={h} fill={d.fill} stroke={d.stroke} dash={d.format?.strokeStyle === 'dashed' ? '4 2.5' : undefined} />
     </svg>
   );
 }

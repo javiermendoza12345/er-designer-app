@@ -1207,16 +1207,16 @@ kbd {
   border-radius: 2px;
 }
 
-/* System boundary: only its title bar and border catch the mouse, so what is inside stays clickable. */
-.react-flow__node:has(> .shape-boundary) {
+/* Frames (system boundary, environment, server): only their title bar and border catch the mouse, so what is inside stays clickable. */
+.react-flow__node:has(> .shape-frame) {
   pointer-events: none !important;
 }
-.shape-boundary .shape-label,
-.shape-boundary .react-flow__resize-control {
+.shape-frame .shape-label,
+.shape-frame .react-flow__resize-control {
   pointer-events: all;
   cursor: move;
 }
-.shape-boundary .shape-svg rect {
+.shape-frame .shape-svg :is(rect, path) {
   pointer-events: stroke;
 }
 

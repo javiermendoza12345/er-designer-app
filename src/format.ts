@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { CONTAINER_SHAPES } from './diagramKinds';
+import { CONTAINER_SHAPES, SHAPE_DEFAULTS } from './diagramKinds';
 import { isColor } from './tableLook';
 import { themeNode } from './themes';
 import type { AppNode, Format, ShapeData, Theme } from './types';
@@ -149,7 +149,7 @@ export function applyStyle<N extends AppNode>(node: N, style: CopiedStyle): N {
 
 /** Back to the look the diagram's theme gives. */
 export function resetStyle<N extends AppNode>(node: N, theme: Theme): N {
-  const plain = applyStyle(node, { colors: 'look' in node.data ? { look: undefined } : {}, fontFamily: '', format: {} });
+  const plain = applyStyle(node, { colors: 'look' in node.data ? { look: undefined } : {}, fontFamily: '', format: (node.type === 'shape' && SHAPE_DEFAULTS[node.data.shape]?.format) || {} });
   return themeNode(plain, theme);
 }
 

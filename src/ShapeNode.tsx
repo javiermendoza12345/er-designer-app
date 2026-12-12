@@ -3,7 +3,7 @@ import { Handle, NodeResizer, Position, useReactFlow, useUpdateNodeInternals, us
 import { dashOf, labelStyle, rotatedSide } from './format';
 import { LookContext, seedOf, sketchify } from './sketch';
 import NoteEditor, { NoteText } from './NoteEditor';
-import { CONTAINER_SHAPES, LABEL_OUTSIDE, SHAPE_DEFAULTS } from './diagramKinds';
+import { CONTAINER_SHAPES, LABEL_OUTSIDE, SERVER_DEPTH, SHAPE_DEFAULTS } from './diagramKinds';
 import type { ShapeData, ShapeKind, ShapeNode } from './types';
 
 type GraphicProps = { shape: ShapeKind; w: number; h: number; fill: string; stroke: string; rounded?: boolean; strokeWidth?: number; dash?: string };
@@ -112,6 +112,67 @@ export function ShapeGraphic({ shape, w, h, fill, stroke, rounded, strokeWidth: 
           <path {...p} d={`M ${i} 30 H ${w - i}`} />
         </>
       );
+    case 'service': {
+      // UML component: two small tabs on its left side.
+      const tab = Math.min(16, w * 0.12);
+      const th = Math.min(10, h * 0.16);
+      return (
+        <>
+          <rect {...p} x={tab / 2} y={i} width={w - tab / 2 - i} height={h - SW} rx={rounded ? 10 : 0} />
+          <rect {...p} x={i} y={h * 0.25 - th / 2} width={tab} height={th} />
+          <rect {...p} x={i} y={h * 0.75 - th / 2} width={tab} height={th} />
+        </>
+      );
+    }
+    case 'webapp': {
+      const bar = Math.min(16, h * 0.25);
+      return (
+        <>
+          <rect {...p} x={i} y={i} width={w - SW} height={h - SW} rx={rounded ? 10 : 0} />
+          <path {...p} fill="none" d={`M ${i} ${bar} H ${w - i}`} />
+        </>
+      );
+    }
+    case 'queue': {
+      // A cylinder lying on its side, as a pipe.
+      const rx = Math.min(w * 0.1, 12);
+      return (
+        <>
+          <path {...p} d={`M ${w - rx} ${i} H ${rx} A ${rx - i} ${h / 2 - i} 0 0 0 ${rx} ${h - i} H ${w - rx}`} />
+          <ellipse {...p} cx={w - rx} cy={h / 2} rx={rx - i} ry={h / 2 - i} />
+        </>
+      );
+    }
+    case 'cache': {
+      const ry = Math.min(h * 0.12, 10);
+      const step = ry * 0.8;
+      const arc = (y: number) => `M ${i} ${y} A ${w / 2 - i} ${ry - i} 0 0 0 ${w - i} ${y}`;
+      return (
+        <>
+          <path {...p} d={`M ${i} ${ry} V ${h - ry} A ${w / 2 - i} ${ry - i} 0 0 0 ${w - i} ${h - ry} V ${ry}`} />
+          <ellipse {...p} cx={w / 2} cy={ry} rx={w / 2 - i} ry={ry - i} />
+          <path {...p} fill="none" d={`${arc(ry + step)} ${arc(ry + step * 2)}`} />
+        </>
+      );
+    }
+    case 'external':
+      return (
+        <>
+          <rect {...p} x={i} y={i} width={w - SW} height={h - SW} rx={rounded ? 10 : 0} />
+          <rect {...p} fill="none" x={i + 4} y={i + 4} width={Math.max(0, w - SW - 8)} height={Math.max(0, h - SW - 8)} rx={rounded ? 7 : 0} />
+        </>
+      );
+    case 'zone':
+      return <rect {...p} fill="none" x={i} y={i} width={w - SW} height={h - SW} rx={8} />;
+    case 'server': {
+      const s = Math.min(SERVER_DEPTH, w / 3, h / 3);
+      return (
+        <>
+          <path {...p} fill="none" d={`M ${i} ${i} H ${w - s} L ${w - i} ${s} V ${h - i} H ${s} L ${i} ${h - s} Z`} />
+          <path {...p} fill="none" d={`M ${i} ${i} L ${s} ${s} H ${w - i} M ${s} ${s} V ${h - i}`} />
+        </>
+      );
+    }
     case 'bar':
       return <rect fill={fill} x={0} y={0} width={w} height={h} rx={2} />;
     case 'process':
@@ -147,6 +208,20 @@ function labelBox(shape: ShapeKind, w: number, h: number): CSSProperties {
       return { inset: '24px 8px 6px', alignItems: 'flex-start', fontWeight: 700 };
     case 'state':
       return { inset: '0', display: 'block' };
+    case 'service':
+      return { inset: `4px 8px 4px ${Math.min(16, w * 0.12) + 4}px` };
+    case 'webapp':
+      return { inset: `${Math.min(16, h * 0.25) + 2}px 8px 4px` };
+    case 'queue':
+      return { inset: `4px ${Math.min(w * 0.1, 12) * 2 + 2}px 4px 8px` };
+    case 'cache':
+      return { inset: `${Math.min(h * 0.12, 10) * 3.4}px 6px 4px` };
+    case 'external':
+      return { inset: '8px 12px' };
+    case 'zone':
+      return { inset: '0 8px auto', height: 30, justifyContent: 'flex-start', textAlign: 'left', fontWeight: 700 };
+    case 'server':
+      return { inset: `${SERVER_DEPTH}px 8px auto ${SERVER_DEPTH + 8}px`, height: 28, justifyContent: 'flex-start', textAlign: 'left', fontWeight: 700 };
     default:
       return { inset: '4px 8px' };
   }
@@ -245,7 +320,7 @@ function ShapeNodeView({ id, data, selected, width, height }: NodeProps<ShapeNod
   const [stateName, ...stateBody] = data.label.split('\n');
 
   return (
-    <div className={`shape-node shape-${data.shape}${selected ? ' selected' : ''}`} onDoubleClick={startEdit}>
+    <div className={`shape-node shape-${data.shape}${container ? ' shape-frame' : ''}${selected ? ' selected' : ''}`} onDoubleClick={startEdit}>
       <NodeResizer
         isVisible={selected && !format?.locked}
         keepAspectRatio={!!format?.keepRatio}

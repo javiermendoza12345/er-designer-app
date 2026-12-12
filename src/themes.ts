@@ -1,4 +1,4 @@
-import { SHAPE_DEFAULTS } from './diagramKinds';
+import { CONTAINER_SHAPES, SHAPE_DEFAULTS } from './diagramKinds';
 import { cleanLook, compact, isColor, tablePaint, withoutColors } from './tableLook';
 import { DEFAULT_STYLE, TABLE_HEADER_COLOR, newId, type AppNode, type DataTableData, type DiagramStyle, type TableData, type Theme } from './types';
 
@@ -53,7 +53,7 @@ export function themeNode<N extends AppNode>(node: N, theme: Theme): N {
         const d = SHAPE_DEFAULTS[shape] ?? SHAPE_DEFAULTS.process;
         if (!theme.fill || !theme.stroke) return { fill: d.fill, stroke: d.stroke, textColor: d.textColor };
         const solid = shape === 'initial' || shape === 'final' || shape === 'bar';
-        const onCanvas = solid || shape === 'actor' || shape === 'boundary';
+        const onCanvas = solid || shape === 'actor' || CONTAINER_SHAPES.has(shape);
         return { fill: solid ? theme.stroke : theme.fill, stroke: theme.stroke, textColor: onCanvas ? theme.onCanvas : theme.shapeText };
       }
     }

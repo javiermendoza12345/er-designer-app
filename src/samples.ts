@@ -15,6 +15,8 @@ export function sampleElements(kind: Exclude<DiagramKind, 'er'>): { nodes: AppNo
       return activitySample();
     case 'sequence':
       return sequenceSample();
+    case 'architecture':
+      return architectureSample();
     case 'tables':
       return tablesSample();
   }
@@ -141,6 +143,34 @@ function activitySample() {
     link('a8', 'b', 'a9', 't', flow()),
     link('a9', 'b', 'a10', 't', flow()),
     link('a5', 'b', 'a10', 'r', flow()),
+  ];
+  return { nodes, edges };
+}
+
+function architectureSample() {
+  const nodes = [
+    // Frames go first, the outer one before the inner one, so they are drawn behind their contents.
+    shape('r0', 'zone', 200, 0, 'Producción', [800, 480]),
+    shape('r1', 'server', 480, 50, 'Clúster de servicios', [240, 390]),
+    shape('r2', 'actor', 40, 160, 'Cliente'),
+    shape('r3', 'webapp', 240, 180, 'Tienda web\n[React]'),
+    shape('r4', 'service', 515, 100, 'Pedidos\n[Spring Boot]'),
+    shape('r5', 'queue', 515, 225, 'pedidos-creados\n[Kafka]'),
+    shape('r6', 'service', 515, 340, 'Notificaciones\n[Spring Boot]'),
+    shape('r7', 'database', 820, 50, 'Pedidos\n[Oracle]', [130, 90]),
+    shape('r8', 'cache', 820, 185, 'Catálogo\n[Redis]'),
+    shape('r9', 'external', 1060, 340, 'Proveedor de correo'),
+  ];
+  const call = (label: string) => preset('architecture', 'Llamada', { label });
+  const event = (label: string) => preset('architecture', 'Mensaje / evento', { label });
+  const edges = [
+    link('r2', 'r', 'r3', 'l', call('HTTPS')),
+    link('r3', 'r', 'r4', 'l', call('REST')),
+    link('r4', 'r', 'r7', 'l', call('JDBC')),
+    link('r4', 'r', 'r8', 'l', call('')),
+    link('r4', 'b', 'r5', 't', event('publica')),
+    link('r5', 'b', 'r6', 't', event('consume')),
+    link('r6', 'r', 'r9', 'l', call('HTTPS')),
   ];
   return { nodes, edges };
 }

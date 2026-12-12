@@ -171,7 +171,7 @@ export type DiagramStyle = {
 
 /* ---------- Other diagram kinds (flowchart and UML) ---------- */
 
-export type DiagramKind = 'er' | 'flow' | 'class' | 'usecase' | 'activity' | 'sequence' | 'tables';
+export type DiagramKind = 'er' | 'flow' | 'class' | 'usecase' | 'activity' | 'sequence' | 'architecture' | 'tables';
 
 /** Shapes drawn by the generic `shape` node. */
 export type ShapeKind =
@@ -192,7 +192,14 @@ export type ShapeKind =
   | 'final'
   | 'action'
   | 'bar'
-  | 'state';
+  | 'state'
+  | 'service'
+  | 'webapp'
+  | 'queue'
+  | 'cache'
+  | 'external'
+  | 'zone'
+  | 'server';
 
 export type StrokeStyle = 'solid' | 'dashed' | 'dotted';
 

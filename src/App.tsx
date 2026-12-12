@@ -16,6 +16,7 @@ import {
   type FinalConnectionState,
   type NodeChangeset,
   type Viewport,
+  type XYPosition,
 } from '@xyflow/react';
 import TableNodeView from './TableNode';
 import RelationEdgeView, { RelationLanesContext, RelationNotationContext } from './RelationEdge';
@@ -58,6 +59,7 @@ import { addThemes, loadThemes, parseThemes, putTheme, removeTheme, themesFile, 
 import ImportDialog from './ImportDialog';
 import NewDiagramDialog from './NewDiagramDialog';
 import { layoutTables, orientEdges, orientLinks, tableSize } from './layout';
+import { contentsOf } from './arrange';
 import { CONTAINER_SHAPES, KIND_INFO, LINK_PRESETS, PALETTE, createElement, lifelineHeaderHeight } from './diagramKinds';
 import { sampleElements } from './samples';
 import type { ImportOptions, ImportResult } from './sqlImport';
@@ -1324,11 +1326,42 @@ function Editor({ start }: { start: Start }) {
     [getNodes, onNodesChange],
   );
 
+  // In an architecture diagram, what is inside an environment or server moves with it.
+  const carried = useRef<{ frame: string; from: XYPosition; inside: Map<string, XYPosition> }[]>([]);
+  const onNodeDragStart = useCallback(
+    (_: unknown, __: unknown, moved: AppNode[]) => {
+      carried.current = [];
+      if (kind !== 'architecture') return;
+      const all = getNodes();
+      const taken = new Set(moved.map((n) => n.id));
+      for (const frame of moved) {
+        if (frame.type !== 'shape' || !CONTAINER_SHAPES.has(frame.data.shape)) continue;
+        const ids = contentsOf(new Set([frame.id]), all, style.fontSize);
+        const inside = new Map(all.filter((n) => ids.has(n.id) && !taken.has(n.id) && !isLocked(n)).map((n) => [n.id, n.position]));
+        for (const key of inside.keys()) taken.add(key);
+        carried.current.push({ frame: frame.id, from: all.find((n) => n.id === frame.id)!.position, inside });
+      }
+    },
+    [getNodes, kind, style.fontSize],
+  );
+  const onNodeDrag = useCallback(
+    (_: unknown, __: unknown, moved: AppNode[]) => {
+      if (!carried.current.length) return;
+      const places = new Map<string, XYPosition>();
+      for (const { frame, from, inside } of carried.current) {
+        const now = moved.find((n) => n.id === frame)?.position;
+        if (now) for (const [key, at] of inside) places.set(key, { x: at.x + now.x - from.x, y: at.y + now.y - from.y });
+      }
+      setNodes((nds) => nds.map((n) => (places.has(n.id) ? { ...n, position: places.get(n.id)! } : n)));
+    },
+    [setNodes],
+  );
+
   // After moving elements, connect their lines on the sides that face each other.
   const onNodeDragStop = useCallback(
     (_: unknown, __: unknown, moved: AppNode[]) => {
       const all = getNodes();
-      const ids = new Set(moved.map((n) => n.id));
+      const ids = new Set([...moved.map((n) => n.id), ...carried.current.flatMap((c) => [...c.inside.keys()])]);
       setEdges((eds) => orientLinks(all, orientEdges(all, eds, style.fontSize), style.fontSize, ids));
     },
     [getNodes, setEdges, style.fontSize],
@@ -1634,6 +1667,8 @@ function Editor({ start }: { start: Start }) {
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
             onConnectEnd={onConnectEnd}
+            onNodeDragStart={onNodeDragStart}
+            onNodeDrag={onNodeDrag}
             onNodeDragStop={onNodeDragStop}
             onNodeDoubleClick={(_, node) => node.type === 'dataTable' && setEditingTable({ id: node.id, data: node.data })}
             onEdgeDoubleClick={onEdgeDoubleClick}

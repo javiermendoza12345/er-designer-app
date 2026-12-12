@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ARRANGEMENTS, arrange, type Spacing } from './arrange';
+import { ARRANGEMENTS, arrange, contentsOf, framesOf, type Spacing } from './arrange';
 import { generateOracleDdl } from './ddl';
-import { SHAPE_DEFAULTS } from './diagramKinds';
+import { CONTAINER_SHAPES, LINK_PRESETS, PALETTE, SHAPE_DEFAULTS, createElement } from './diagramKinds';
 import { toDrawio } from './drawio';
 import { htmlPage } from './ExportDialog';
 import { writeFile } from './fileLinks';
@@ -15,7 +15,7 @@ import { buildDiagram, parseOracleScript } from './sqlImport';
 import { THEMES, themeNode } from './themes';
 import { DEFAULT_STYLE, isTable, newColumn, newTable, type AppEdge, type AppNode, type DiagramFile, type DiagramKind, type TableNode, type TableData } from './types';
 
-const KINDS = ['flow', 'class', 'usecase', 'activity', 'sequence', 'tables'] as const;
+const KINDS = ['flow', 'class', 'usecase', 'activity', 'sequence', 'architecture', 'tables'] as const;
 
 function fileOf(kind: DiagramKind): DiagramFile {
   if (kind === 'er') return sampleDiagram();
@@ -47,7 +47,7 @@ function bigModel(count = 30): { nodes: TableNode[]; edges: AppEdge[] } {
 
 function overlaps(nodes: AppNode[]): string[] {
   const boxes = nodes
-    .filter((n) => !(n.type === 'shape' && ['boundary', 'package'].includes(n.data.shape)))
+    .filter((n) => !(n.type === 'shape' && (CONTAINER_SHAPES.has(n.data.shape) || n.data.shape === 'package')))
     .map((n) => ({ id: n.id, ...n.position, ...tableSize(n, 13) }));
   const found: string[] = [];
   boxes.forEach((a, i) =>
@@ -58,11 +58,86 @@ function overlaps(nodes: AppNode[]): string[] {
   return found;
 }
 
+describe('arquitectura', () => {
+  const { nodes, edges } = fileOf('architecture');
+  const frames = new Set(nodes.filter((n) => n.type === 'shape' && CONTAINER_SHAPES.has(n.data.shape)).map((n) => n.id));
+
+  it('cada elemento de la paleta se puede crear y volver a abrir', () => {
+    for (const { key } of PALETTE.architecture) {
+      const node = createElement(key, { x: 0, y: 0 }, 0)!;
+      expect(node, key).not.toBeNull();
+      const file = { ...fileOf('architecture'), nodes: [node], edges: [] };
+      const read = parseDiagramFile(JSON.stringify(file));
+      expect(read.kind).toBe('architecture');
+      expect(read.nodes[0].data).toEqual(node.data);
+    }
+  });
+
+  it('reconoce qué hay dentro de cada ambiente, también anidado', () => {
+    const parents = framesOf(nodes, 13);
+    expect(parents.get('r1')).toBe('r0');
+    expect(parents.get('r4')).toBe('r1');
+    expect(parents.get('r3')).toBe('r0');
+    expect(parents.has('r2')).toBe(false);
+    expect(parents.has('r0')).toBe(false);
+    expect([...contentsOf(new Set(['r0']), nodes, 13)].sort()).toEqual(['r1', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8']);
+  });
+
+  it('dos ambientes del mismo tamaño y lugar no forman un ciclo', () => {
+    const zone = nodes.find((n) => n.id === 'r0')!;
+    const parents = framesOf([zone, { ...zone, id: 'copia' }], 13);
+    expect(parents.size).toBe(1);
+  });
+
+  // Two environments side by side, with a line between them.
+  const second = nodes.filter((n) => n.id !== 'r2' && n.id !== 'r9').map((n) => ({ ...n, id: `${n.id}b`, position: { x: n.position.x + 300, y: n.position.y + 900 } }) as AppNode);
+  const both = [...nodes, ...second];
+  const lines: AppEdge[] = [...edges, { ...edges[0], id: 'x', source: 'r4', target: 'r7b' } as AppEdge];
+
+  for (const { id } of ARRANGEMENTS.filter((a) => a.id !== 'lines')) {
+    it(`organizar ${id}: nada sale de su ambiente y los ambientes no se enciman`, () => {
+      const result = arrange(id, both, lines, { fontSize: 13, kind: 'architecture', spacing: 'normal' });
+      expect(framesOf(result.nodes, 13)).toEqual(framesOf(both, 13));
+      const box = (key: string) => {
+        const n = result.nodes.find((m) => m.id === key)!;
+        return { ...n.position, ...tableSize(n, 13) };
+      };
+      for (const [child, parent] of framesOf(both, 13)) {
+        const [c, p] = [box(child), box(parent)];
+        expect(c.x >= p.x && c.y >= p.y && c.x + c.width <= p.x + p.width && c.y + c.height <= p.y + p.height, `${child} en ${parent}`).toBe(true);
+      }
+      // Elements outside an environment do not land on it.
+      const top = ['r0', 'r0b', 'r2', 'r9'].map(box);
+      top.forEach((a, i) => top.slice(i + 1).forEach((b) => expect(a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height).toBe(false)));
+    });
+  }
+
+  it('sale en draw.io con figuras propias y ambientes sin relleno', () => {
+    const xml = toDrawio(fileOf('architecture'));
+    for (const shape of ['module', 'internalStorage', 'cylinder3', 'datastore', 'ext', 'cube']) expect(xml).toContain(`shape=${shape};`);
+    expect(xml.match(/fillColor=none/g)!.length).toBeGreaterThanOrEqual(frames.size);
+    expect(xml).toContain('dashed=1;');
+  });
+
+  it('en draw.io las líneas entran a la cola por el lado correcto', () => {
+    // direction=south turns the points a quarter: its left point ends up on top.
+    const xml = toDrawio({ ...fileOf('architecture'), edges: edges.filter((e) => e.target === 'r5') });
+    expect(xml).toContain('exitX=0.5;exitY=1;');
+    expect(xml).toContain('entryX=0;entryY=0.5;');
+  });
+
+  it('las líneas del ejemplo usan los tipos de la lista', () => {
+    const names = LINK_PRESETS.architecture.map((p) => p.name);
+    expect(new Set(names).size).toBe(names.length);
+    for (const e of edges) expect(LINK_PRESETS.architecture.some((p) => p.data.endMarker === (e.data as { endMarker: string }).endMarker)).toBe(true);
+  });
+});
+
 describe('organizar', () => {
   const inputs: [string, DiagramKind, AppNode[], AppEdge[]][] = [
     ['modelo grande', 'er', bigModel().nodes, bigModel().edges],
     ['una tabla', 'er', bigModel(8).nodes.slice(0, 1), []],
-    ...(['er', 'flow', 'class', 'usecase', 'activity', 'tables'] as const).map((k): [string, DiagramKind, AppNode[], AppEdge[]] => [k, k, fileOf(k).nodes, fileOf(k).edges]),
+    ...(['er', 'flow', 'class', 'usecase', 'activity', 'architecture', 'tables'] as const).map((k): [string, DiagramKind, AppNode[], AppEdge[]] => [k, k, fileOf(k).nodes, fileOf(k).edges]),
   ];
   for (const [label, kind, nodes, edges] of inputs) {
     for (const { id } of ARRANGEMENTS) {
