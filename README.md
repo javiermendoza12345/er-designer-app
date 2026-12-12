@@ -19,6 +19,8 @@ Editor de diagramas en el navegador: entidad-relación (con SQL de Oracle, Postg
 | [![Contenedores de una tienda en línea con sus sistemas externos](docs/img/modelo-c4.png)](docs/img/modelo-c4.png) | [![Estados de un pago con un estado compuesto](docs/img/uml-estados.png)](docs/img/uml-estados.png) |
 | **Arquitectura** | **Mapa mental** |
 | [![Diagrama de arquitectura con servicios, cola, caché y base de datos dentro de un ambiente](docs/img/arquitectura.png)](docs/img/arquitectura.png) | [![Mapa mental con cinco ramas de colores](docs/img/mapa-mental.png)](docs/img/mapa-mental.png) |
+| **Modo oscuro** | |
+| [![El mismo diagrama entidad-relación en modo oscuro](docs/img/modo-oscuro.png)](docs/img/modo-oscuro.png) | |
 
 ## Uso sin conexión
 
@@ -45,7 +47,8 @@ GitHub revisa los tipos, corre las pruebas y compila en cada subida y en cada *p
 
 ### Barra superior
 
-- **Menús:** *Archivo* (nuevo, abrir, guardar, guardar como, proyectos recientes, convertir una imagen, importar una tabla de datos o un diagrama de Mermaid, exportar y, en ER, importar SQL, generar SQL y comparar versiones), *Editar* (deshacer, rehacer, cortar, copiar, pegar, duplicar, eliminar, seleccionar todo, buscar), *Vista* (zoom, ajustar vista, mostrar u ocultar paneles, minimapa, cuadrícula y leyenda), *Organizar* (ordenar automáticamente, traer al frente, enviar al fondo, alinear y distribuir) y *Ayuda* (atajos de teclado y manual).
+- **Modo oscuro:** se activa con el botón de la luna o en *Vista → Modo oscuro*; mientras no elijas, sigue el modo del sistema. Solo cambia cómo se ve el editor: los colores del diagrama y las imágenes exportadas son los mismos.
+- **Menús:** *Archivo* (nuevo, abrir, guardar, guardar como, proyectos recientes, convertir una imagen, importar una tabla de datos o un diagrama de Mermaid, exportar y, en ER, importar SQL, generar SQL y comparar versiones), *Editar* (deshacer, rehacer, cortar, copiar, pegar, duplicar, eliminar, seleccionar todo, buscar), *Vista* (zoom, ajustar vista, mostrar u ocultar paneles, minimapa, modo oscuro, cuadrícula y leyenda), *Organizar* (ordenar automáticamente, traer al frente, enviar al fondo, alinear y distribuir) y *Ayuda* (atajos de teclado y manual).
 - **Barra de iconos:** zoom en porcentaje, acercar, alejar y ajustar; deshacer y rehacer; eliminar, duplicar, traer al frente y enviar al fondo; alinear y ordenar; encoger o expandir todas las tablas; importar SQL, generar SQL, Desde imagen y Exportar. A la derecha, dos botones muestran u ocultan los paneles laterales. Los iconos se desactivan cuando no aplican (por ejemplo, alinear necesita 2 elementos seleccionados y distribuir 3).
 - **Nombre y tipo:** el nombre del diagrama se edita directamente en la barra azul, junto al tipo de diagrama.
 - **Cambios sin guardar:** si el diagrama cambió desde la última vez que lo guardaste (o abriste) como `.json`, aparece el aviso *Cambios sin guardar*; un clic sobre él lo guarda. El guardado automático en el navegador sigue funcionando aparte.

@@ -42,6 +42,8 @@ const ICONS: Record<string, ReactNode> = {
   collapse: <path d="M4 4h16v6H4z M8 7h8 M12 21v-7 M9 17l3-3 3 3" />,
   expand: <path d="M4 4h16v6H4z M8 7h8 M12 14v7 M9 18l3 3 3-3" />,
   import: <path d="M12 3v12 M7 10l5 5 5-5 M4 21h16" />,
+  moon: <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z" />,
+  sun: <path d="M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8z M12 2v2 M12 20v2 M2 12h2 M20 12h2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4" />,
   panelLeft: <path d="M3 4h18v16H3z M9 4v16" />,
   panelRight: <path d="M3 4h18v16H3z M15 4v16" />,
 };

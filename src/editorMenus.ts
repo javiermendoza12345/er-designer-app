@@ -1,4 +1,5 @@
 import type { ReactFlowInstance } from '@xyflow/react';
+import type { useDarkMode } from './colorMode';
 import { canLinkFiles } from './fileLinks';
 import type { useHistory } from './history';
 import type { Menu, Tool } from './TopBar';
@@ -32,6 +33,7 @@ type Context = Pick<ReactFlowInstance, 'zoomIn' | 'zoomOut'> & {
   setShowRight: Toggle;
   showMinimap: boolean;
   setShowMinimap: Toggle;
+  darkMode: ReturnType<typeof useDarkMode>;
   saveFile: (saveAs?: boolean) => void;
   copySelection: () => boolean;
   setCollapsed: (collapsed: boolean) => void;
@@ -41,7 +43,7 @@ type Context = Pick<ReactFlowInstance, 'zoomIn' | 'zoomOut'> & {
 /** The menus and the icon bar of the editor, as they are for the open diagram and what is selected. */
 export function editorMenus(context: Context): { menus: Menu[]; tools: (Tool | false)[] } {
   const { kind, style, history, dialogs, fileName, isEmpty, hasTables, tabCount, selectedCount, hasSelection, anyTableSelected, allCollapsed, canPaste } = context;
-  const { showLeft, setShowLeft, showRight, setShowRight, showMinimap, setShowMinimap, zoomIn, zoomOut, resetZoom, fit, find } = context;
+  const { showLeft, setShowLeft, showRight, setShowRight, showMinimap, setShowMinimap, darkMode, zoomIn, zoomOut, resetZoom, fit, find } = context;
   const { openFile, openRecent, saveFile, closeTab, importTable, compare, onExport, copySelection, paste, duplicate, onOrganize, setCollapsed, toggleStyle } = context;
   const { deleteSelected, selectAll, restack, align, distribute } = context.selection;
   const isEr = kind === 'er';
@@ -98,6 +100,7 @@ export function editorMenus(context: Context): { menus: Menu[]; tools: (Tool | f
         { label: 'Panel de elementos', checked: showLeft, onClick: () => setShowLeft((v) => !v) },
         { label: 'Panel de propiedades', checked: showRight, onClick: () => setShowRight((v) => !v) },
         { label: 'Minimapa', checked: showMinimap, onClick: () => setShowMinimap((v) => !v) },
+        { label: 'Modo oscuro', checked: darkMode.dark, onClick: darkMode.toggle },
         'sep',
         { label: 'Cuadrícula', checked: style.showGrid, onClick: () => toggleStyle('showGrid') },
         { label: 'Ajustar a la cuadrícula', checked: style.snapToGrid, onClick: () => toggleStyle('snapToGrid') },
@@ -165,6 +168,7 @@ export function editorMenus(context: Context): { menus: Menu[]; tools: (Tool | f
     { icon: 'image', title: 'Convertir la imagen de una tabla o de un diagrama ER o de flujo', label: 'Desde imagen', onClick: () => dialogs.setShowImage(true) },
     { icon: 'export', title: 'Exportar a PNG, PDF, JPEG, SVG, WebP, HTML, XML, Mermaid o JSON', label: 'Exportar', onClick: onExport, disabled: isEmpty },
     'spacer',
+    { icon: darkMode.dark ? 'sun' : 'moon', title: darkMode.dark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro', onClick: darkMode.toggle },
     { icon: 'panelLeft', title: 'Mostrar u ocultar el panel de elementos', onClick: () => setShowLeft((v) => !v), active: showLeft },
     { icon: 'panelRight', title: 'Mostrar u ocultar el panel de propiedades', onClick: () => setShowRight((v) => !v), active: showRight },
   ];

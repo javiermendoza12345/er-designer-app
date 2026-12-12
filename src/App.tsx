@@ -20,7 +20,10 @@ import { displayNode, isLocked } from './format';
 import Legend, { legendItems } from './Legend';
 import { convertTables } from './ddl';
 import type { Dialect } from './dialects';
-import TopBar, { Icon } from './TopBar';
+import TopBar from './TopBar';
+import { useDarkMode } from './colorMode';
+import logo from './logo.svg?inline';
+import { isDark } from './tableLook';
 import ShortcutsDialog from './ShortcutsDialog';
 import { useHistory, type Snapshot } from './history';
 import TabBar from './TabBar';
@@ -79,6 +82,7 @@ function Editor({ start }: { start: Start }) {
   const [showLeft, setShowLeft] = useState(true);
   const [showRight, setShowRight] = useState(true);
   const [showMinimap, setShowMinimap] = useState(true);
+  const darkMode = useDarkMode();
   // Fit the view once the new elements have been measured (a fixed delay is not enough for big diagrams).
   // Our own node state is checked (not the store): right after a load the store still holds the old diagram.
   const [fitPending, setFitPending] = useState(true);
@@ -324,7 +328,8 @@ function Editor({ start }: { start: Start }) {
   const canvasStyle = canvasVars(style, theme) as CSSProperties;
   const look = useMemo(() => ({ rounded: !!style.rounded, sketch: !!style.sketch, theme, fontSize: style.fontSize }), [style.rounded, style.sketch, style.fontSize, theme]);
   const lookTools = { theme, themes: listedThemes, radius: style.rounded ? 12 : 4, onApplyAll: lookToAll, onNewTheme: newTheme };
-  const canvasClass = `canvas${style.rounded ? ' look-rounded' : ''}${style.sketch ? ' look-sketch' : ''}${style.shadow ? ' look-shadow' : ''}`;
+  // In dark mode a light canvas is drawn dark (see styles.css); a theme that is already dark stays as it is.
+  const canvasClass = `canvas${isDark(style.background) ? '' : ' light-canvas'}${style.rounded ? ' look-rounded' : ''}${style.sketch ? ' look-sketch' : ''}${style.shadow ? ' look-shadow' : ''}`;
 
   // ER tables and relations use their own panel; so does an empty selection in an ER diagram.
   const showErPanel =
@@ -346,7 +351,7 @@ function Editor({ start }: { start: Start }) {
     setStyle((s) => ({ ...s, [key]: !(s[key] ?? true) }));
 
   const { menus, tools } = editorMenus({
-    kind, style, history, selection, dialogs, fileName, fit, zoomIn, zoomOut, showLeft, setShowLeft, showRight, setShowRight, showMinimap, setShowMinimap,
+    kind, style, history, selection, dialogs, fileName, fit, zoomIn, zoomOut, showLeft, setShowLeft, showRight, setShowRight, showMinimap, setShowMinimap, darkMode,
     isEmpty: !nodes.length,
     hasTables: tables.length > 0,
     tabCount: tabs.length,
@@ -367,9 +372,7 @@ function Editor({ start }: { start: Start }) {
       <TopBar
         brand={
           <div className="brand-block">
-            <span className="brand-logo" aria-hidden="true">
-              <Icon name="database" />
-            </span>
+            <img className="brand-logo" src={logo} alt="" />
             <input className="diagram-name" value={name} onChange={(e) => setName(e.target.value)} title="Nombre del diagrama" />
             <span className="kind-badge" title="Tipo de diagrama. Para cambiarlo, crea uno nuevo.">
               {KIND_INFO[kind].label}
