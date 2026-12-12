@@ -1,6 +1,7 @@
 import { CONTAINER_SHAPES, NESTED_KINDS } from './diagramKinds';
-import { layoutTables, orientEdges, orientLinks, tableSize } from './layout';
+import { layoutTables, orientEdges, tableSize, textRoom } from './layout';
 import { layoutMind } from './mindmap';
+import { routeLinks } from './routes';
 import { SPACING_FACTOR, type Spacing } from './spacing';
 import { arrangeLanes } from './swimlanes';
 import type { AppEdge, AppNode, DiagramKind } from './types';
@@ -317,8 +318,8 @@ export function contentsOf(frameIds: Set<string>, nodes: AppNode[], fontSize: nu
   return found;
 }
 
-/** Room a frame leaves around its contents; the title goes on top. */
-const FRAME_PAD = { side: 36, top: 60, bottom: 36 };
+/** Room a frame leaves around its contents, enough for a line with its text to go around them; the title goes on top. */
+const FRAME_PAD = { side: 36, top: 74, bottom: 46 };
 
 /**
  * Arranges what is inside each frame first, and then the frames as if they were single elements,
@@ -350,7 +351,12 @@ function arrangeFrames(id: ArrangeId, nodes: AppNode[], edges: AppEdge[], option
     });
     const boxes = ids.map((key) => {
       const n = byId.get(key)!;
-      return isFrame(n) ? ({ ...n, data: { ...n.data, shape: 'process' } } as AppNode) : n;
+      if (!isFrame(n)) return n;
+      // The title makes the room on top bigger than below. With the same on both sides, the contents
+      // end up at the height of the elements next to the frame and the lines between them are straight.
+      const size = tableSize(n, options.fontSize);
+      const [width, height] = [size.width, size.height + FRAME_PAD.top - FRAME_PAD.bottom];
+      return { ...n, width, height, measured: { width, height }, data: { ...n.data, shape: 'process' } } as AppNode;
     });
     for (const n of arrange(id, boxes, lines, options).nodes) {
       const old = byId.get(n.id)!.position;
@@ -386,7 +392,7 @@ export function arrange(
   const factor = SPACING_FACTOR[options.spacing];
   const reconnect = (arranged: AppNode[]) => ({
     nodes: arranged,
-    edges: orientLinks(arranged, orientEdges(arranged, edges, fontSize), fontSize),
+    edges: routeLinks(arranged, orientEdges(arranged, edges, fontSize), fontSize),
   });
   if (id === 'mind' || id === 'mind-right') return reconnect(layoutMind(nodes, edges, { fontSize, spacing: options.spacing, sides: id === 'mind' ? 'both' : 'right' }));
   if (id === 'lanes') return reconnect(arrangeLanes(nodes, edges, { fontSize, spacing: options.spacing }));
@@ -419,7 +425,7 @@ export function arrange(
       const trees = forest(boxes, graph);
       for (const tree of trees) {
         if (id === 'radial') layoutRadial(tree, byId, gap);
-        else layoutTree(tree, byId, id === 'tree-tb', id === 'tree-tb' ? lineGap * 0.6 : gap, id === 'tree-tb' ? gap * 1.3 : lineGap);
+        else layoutTree(tree, byId, id === 'tree-tb', id === 'tree-tb' ? lineGap * 0.6 : gap, id === 'tree-tb' ? gap * 1.3 : Math.max(lineGap, textRoom(movable, edges, fontSize)));
       }
       pack(trees.map((t) => [...t.depth.keys()].map((k) => byId.get(k)!)), lineGap);
       break;

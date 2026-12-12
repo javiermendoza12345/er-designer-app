@@ -132,6 +132,7 @@ Tablas sencillas de filas y columnas para documentos. Tienen su propio tipo de d
 | `src/NewDiagramDialog.tsx` | Ventana para elegir el tipo de diagrama nuevo |
 | `src/TableNode.tsx` | Cómo se dibuja una tabla |
 | `src/ShapeNode.tsx` | Figuras de todos los tipos (SVG), edición de texto con doble clic |
+| `src/routes.ts` | Camino de las líneas y lugar de su texto, para que no queden detrás de los elementos |
 | `src/swimlanes.ts` | Carriles de un proceso: a cuál pertenece cada paso, orden y acomodo |
 | `src/mindmap.ts` | Árbol y acomodo de los mapas mentales |
 | `src/gantt.ts`, `src/GanttNode.tsx`, `src/GanttDialog.tsx` | Plan de trabajo: fechas y dependencias, dibujo y editor |

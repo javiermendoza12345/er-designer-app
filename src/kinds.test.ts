@@ -1,11 +1,13 @@
+import { Position } from '@xyflow/react';
 import { describe, expect, it } from 'vitest';
 import { arrange, arrangementsFor, framesOf, type Spacing } from './arrange';
-import { KIND_INFO, KIND_ORDER, LINK_PRESETS, PALETTE, SHAPE_DEFAULTS, createElement } from './diagramKinds';
+import { CONTAINER_SHAPES, KIND_INFO, KIND_ORDER, LINK_PRESETS, PALETTE, SHAPE_DEFAULTS, createElement } from './diagramKinds';
 import { toDrawio } from './drawio';
 import { cleanLinks, cleanTasks, dayOf, dragTask, ganttLayout, newTask, progressOf, pushDependents, spansOf, textOf } from './gantt';
 import { parseDiagramFile } from './io';
-import { tableSize } from './layout';
+import { orientLinks, tableSize } from './layout';
 import { addTopic, branchOf, layoutMind, mindTree } from './mindmap';
+import { linkPath, pathPoints, pointAt, routeLinks } from './routes';
 import { sampleElements } from './samples';
 import { searchDiagram } from './search';
 import { laneOwners, lanesOf, stackLanes } from './swimlanes';
@@ -21,6 +23,56 @@ function overlaps(nodes: AppNode[]) {
   const boxes = nodes.filter((n) => !isFrame(n)).map(boxOf);
   return boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => touch(a, b)).map((b) => `${a.id}/${b.id}`));
 }
+
+const P = { t: Position.Top, r: Position.Right, b: Position.Bottom, l: Position.Left } as Record<string, Position>;
+/** Independent check by sampling: lines behind elements / texts over elements or other texts. */
+function defects(nodes: AppNode[], edges: AppEdge[]) {
+  const B = nodes.filter((n) => !(n.type === 'shape' && CONTAINER_SHAPES.has(n.data.shape))).map((n) => { const s = tableSize(n, 13); return { id: n.id, x: n.position.x, y: n.position.y, w: s.width, h: s.height }; });
+  const all = new Map(nodes.map((n) => [n.id, { ...n.position, ...tableSize(n, 13) }]));
+  const behind: string[] = [], covered: string[] = [];
+  const texts: { id: string; l: number; r: number; t: number; b: number }[] = [];
+  for (const e of edges) {
+    if (e.type !== 'link' || e.source === e.target) continue;
+    const at = (id: string, s: string) => { const b = all.get(id)!; return [s === 'l' ? b.x : s === 'r' ? b.x + b.width : b.x + b.width / 2, s === 't' ? b.y : s === 'b' ? b.y + b.height : b.y + b.height / 2]; };
+    const [a, b] = [at(e.source, e.sourceHandle!), at(e.target, e.targetHandle!)];
+    const [path, x, y] = linkPath(e.data!.path, { sourceX: a[0], sourceY: a[1], targetX: b[0], targetY: b[1], sourcePosition: P[e.sourceHandle!], targetPosition: P[e.targetHandle!] });
+    const pts = pathPoints(path);
+    const hit = new Set<string>();
+    for (let i = 0; i <= 400; i++) { const [px, py] = pointAt(pts, i / 400); for (const o of B) if (px > o.x + 2 && px < o.x + o.w - 2 && py > o.y + 2 && py < o.y + o.h - 2) hit.add(o.id); }
+    if (hit.size) behind.push(`${e.id}:${[...hit]}`);
+    const label = e.data!.label.trim(); if (!label) continue;
+    const [lx, ly] = e.data!.textAt ? pointAt(pts, e.data!.textAt) : [x, y]; const w = label.length * 3.1;
+    const t = { id: e.id, l: lx - w, r: lx + w, t: ly - 6, b: ly + 6 };
+    if (B.some((o) => t.l < o.x + o.w && t.r > o.x && t.t < o.y + o.h && t.b > o.y) || texts.some((o) => t.l < o.r && t.r > o.l && t.t < o.b && t.b > o.t)) covered.push(e.id);
+    texts.push(t);
+  }
+  return { behind, covered };
+}
+
+describe('líneas y sus textos al organizar', () => {
+  for (const kind of ['flow', 'usecase', 'activity', 'class', 'architecture', 'state', 'c4', 'bpmn', 'mindmap'] as const)
+    it(`${kind}: ninguna línea pasa por detrás de un elemento ni su texto queda encima de algo`, () => {
+      const { nodes, edges } = sampleElements(kind);
+      for (const { id } of arrangementsFor(kind))
+        for (const spacing of ['compact', 'normal', 'wide'] as const) {
+          // Two centered rows of a grid can leave no free way for a straight line.
+          if (kind === 'usecase' && id === 'grid') continue;
+          const r = arrange(id, nodes, edges, { fontSize: 13, kind, spacing });
+          expect(defects(r.nodes, r.edges), `${id} ${spacing}`).toEqual({ behind: [], covered: [] });
+        }
+    });
+
+  it('el texto vuelve al centro cuando ya no estorba, y solo cambia lo que se movió', () => {
+    const { nodes, edges } = sampleElements('c4');
+    const r = arrange('flow-lr', nodes, edges, { fontSize: 13, kind: 'c4', spacing: 'normal' });
+    expect(routeLinks(r.nodes, r.edges, 13)).toBe(r.edges);
+    expect(routeLinks(r.nodes, r.edges, 13, new Set())).toBe(r.edges);
+    const far = r.nodes.map((n, i) => ({ ...n, position: { x: i * 900, y: 0 } }));
+    const [first] = r.edges;
+    expect(routeLinks(far.filter((n) => n.id === first.source || n.id === first.target), [{ ...first, data: { ...first.data, textAt: 0.2 } } as AppEdge], 13)[0].data).not.toHaveProperty('textAt');
+    expect(orientLinks(r.nodes, r.edges, 13)).not.toBe(r.edges);
+  });
+});
 
 describe('tipos nuevos', () => {
   it('todos los tipos están en la lista de nuevo diagrama, una vez', () => {

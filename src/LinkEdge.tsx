@@ -1,6 +1,7 @@
 import { memo, useContext } from 'react';
-import { BaseEdge, getBezierPath, getSmoothStepPath, getStraightPath, Position, type EdgeProps } from '@xyflow/react';
+import { BaseEdge, Position, type EdgeProps } from '@xyflow/react';
 import { lineVars } from './format';
+import { linkPath, pathPoints, pointAt } from './routes';
 import { LookContext, roughPath, seedOf } from './sketch';
 import type { LinkEdge, MarkerKind } from './types';
 
@@ -54,13 +55,9 @@ function LinkEdgeView(props: EdgeProps<LinkEdge>) {
   const { id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected } = props;
   const { sketch, rounded } = useContext(LookContext);
   const kind = data?.path ?? 'step';
-  const params = { sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition };
-  const [path, labelX, labelY] =
-    kind === 'straight'
-      ? getStraightPath(params)
-      : kind === 'curve'
-        ? getBezierPath(params)
-        : getSmoothStepPath({ ...params, offset: 24, borderRadius: rounded ? 16 : 6 });
+  const [path, middleX, middleY] = linkPath(kind, { sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition }, rounded);
+  const textAt = data?.textAt;
+  const [labelX, labelY] = data?.label && typeof textAt === 'number' && textAt > 0 && textAt < 1 ? pointAt(pathPoints(path), textAt) : [middleX, middleY];
 
   // Direction in which the line leaves each end.
   let sourceDir: [number, number];

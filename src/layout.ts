@@ -48,6 +48,13 @@ export function tableSize(node: AppNode, fontSize: number, expanded = false): Si
   };
 }
 
+/** Room the longest text of a link needs between two elements side by side, with its arrow; 0 without texts. */
+export function textRoom(nodes: AppNode[], edges: AppEdge[], fontSize: number): number {
+  const ids = new Set(nodes.map((n) => n.id));
+  const longest = Math.max(0, ...edges.map((e) => (e.type === 'link' && ids.has(e.source) && ids.has(e.target) ? (e.data?.label.trim().length ?? 0) : 0)));
+  return longest && Math.min(longest * fontSize * 0.5, 180) + 44;
+}
+
 /**
  * Arranges tables left to right following the relations (referenced tables first),
  * using dagre. Returns new node objects with updated positions.
@@ -63,13 +70,11 @@ export function layoutTables<N extends AppNode>(
   const graph = new dagre.graphlib.Graph();
   const vertical = options.vertical ?? (kind === 'flow' || kind === 'activity' || kind === 'class');
   // From left to right, the text of a line needs to fit between two elements, with room for its arrow.
-  const inside = new Set(nodes.map((n) => n.id));
-  const texts = edges.map((e) => (e.type === 'link' && inside.has(e.source) && inside.has(e.target) ? Math.max(...e.data!.label.split('\n').map((t) => t.length)) : 0));
-  const text = vertical ? 0 : Math.max(0, ...texts) * fontSize * 0.5;
+  const text = vertical ? 0 : textRoom(nodes, edges, fontSize);
   graph.setGraph({
     rankdir: vertical ? 'TB' : 'LR',
     nodesep: (kind === 'er' ? 50 : 60) * spacing,
-    ranksep: Math.max((kind === 'er' ? 140 : 80) * spacing, text && Math.min(text, 180) + 44),
+    ranksep: Math.max((kind === 'er' ? 140 : 80) * spacing, text),
     marginx: 20,
     marginy: 20,
   });

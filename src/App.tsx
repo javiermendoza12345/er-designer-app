@@ -63,7 +63,8 @@ import { THEMES, canvasVars, cleanTheme, themeFrom, themeNode, themeOf, themeSty
 import { addThemes, loadThemes, parseThemes, putTheme, removeTheme, themesFile, watchThemes } from './themeStore';
 import ImportDialog from './ImportDialog';
 import NewDiagramDialog from './NewDiagramDialog';
-import { layoutTables, orientEdges, orientLinks, tableSize } from './layout';
+import { layoutTables, orientEdges, tableSize } from './layout';
+import { routeLinks } from './routes';
 import { contentsOf } from './arrange';
 import { CONTAINER_SHAPES, KIND_INFO, LINK_PRESETS, NESTED_KINDS, PALETTE, YES_NO, createElement, lifelineHeaderHeight } from './diagramKinds';
 import { sampleElements } from './samples';
@@ -922,7 +923,7 @@ function Editor({ start }: { start: Start }) {
     });
     checkpoint();
     setNodes(next);
-    setEdges((eds) => orientLinks(next, orientEdges(next, eds, style.fontSize), style.fontSize, moved));
+    setEdges((eds) => routeLinks(next, orientEdges(next, eds, style.fontSize), style.fontSize, moved));
   };
   const snapSelected = () => {
     checkpoint();
@@ -1437,7 +1438,7 @@ function Editor({ start }: { start: Start }) {
         setNodes(all);
       }
       const ids = new Set([...moved.map((n) => n.id), ...(lanes.length ? all.map((n) => n.id) : []), ...carried.current.flatMap((c) => [...c.inside.keys()])]);
-      setEdges((eds) => orientLinks(all, orientEdges(all, eds, style.fontSize), style.fontSize, ids));
+      setEdges((eds) => routeLinks(all, orientEdges(all, eds, style.fontSize), style.fontSize, ids));
     },
     [getNodes, setEdges, setNodes, style.fontSize],
   );

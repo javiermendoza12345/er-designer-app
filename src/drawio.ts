@@ -378,10 +378,10 @@ export function toDrawio(file: DiagramFile): string {
     if (!source || !target) return;
     const id = idOf(`edge/${e.id}`);
     const base = `html=1;strokeColor=${e.data?.color ?? style.edgeColor};${e.data?.width ? `strokeWidth=${e.data.width};` : ''}fontColor=${theme.onCanvas};labelBackgroundColor=${style.background};${style.sketch ? 'sketch=1;' : ''}${font('')}`;
-    const edge = (value: string, css: string, ends: string, inner = '') =>
+    const edge = (value: string, css: string, ends: string, inner = '', textAt = 0.5) =>
       cells.push(
         `<mxCell id="${id}" value="${htmlLabel(value)}" style="${escapeXml(css + base)}" edge="1" parent="1"${ends}>` +
-          `<mxGeometry relative="1" as="geometry">${inner}</mxGeometry></mxCell>`,
+          `<mxGeometry${textAt === 0.5 ? '' : ` x="${Math.round((textAt * 2 - 1) * 100) / 100}"`} relative="1" as="geometry">${inner}</mxGeometry></mxCell>`,
       );
 
     if (e.type === 'message') {
@@ -412,6 +412,8 @@ export function toDrawio(file: DiagramFile): string {
         `${route}${data.dashed ? 'dashed=1;' : ''}${marker('start', data.startMarker)}${marker('end', data.endMarker)}` +
           `${port('exit', sideOf(source, e.sourceHandle))}${port('entry', sideOf(target, e.targetHandle))}`,
         ` source="${idOf(e.source)}" target="${idOf(e.target)}"`,
+        '',
+        typeof data.textAt === 'number' ? data.textAt : undefined,
       );
       labelCell(id, data.startLabel, -0.8);
       labelCell(id, data.endLabel, 0.8);

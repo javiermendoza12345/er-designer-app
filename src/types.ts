@@ -381,6 +381,8 @@ export type LinkData = {
   /** Texts next to each end, e.g. multiplicities (1, 0..*). */
   startLabel?: string;
   endLabel?: string;
+  /** Where the text goes along the line (0 to 1), when the middle is taken; set when lines are reconnected. */
+  textAt?: number;
 };
 
 export type LinkEdge = Edge<LinkData, 'link'>;

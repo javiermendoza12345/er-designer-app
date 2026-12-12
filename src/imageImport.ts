@@ -3,7 +3,8 @@ import { guessFlagColumn, newDataTable, squared } from './dataTable';
 import type { Lang } from './translate';
 import { LINK_PRESETS, SHAPE_DEFAULTS, newShape } from './diagramKinds';
 import { parseDiagramFile } from './io';
-import { layoutTables, orientEdges, orientLinks, tableSize } from './layout';
+import { layoutTables, orientEdges, tableSize } from './layout';
+import { routeLinks } from './routes';
 import {
   DEFAULT_STYLE,
   TABLE_HEADER_COLOR,
@@ -447,7 +448,7 @@ function toFlowchart(read: ReadFlowchart, fallbackName: string): Conversion {
       kind: 'flow',
       name: read.title || fallbackName,
       nodes,
-      edges: orientLinks(nodes, edges, DEFAULT_STYLE.fontSize),
+      edges: routeLinks(nodes, edges, DEFAULT_STYLE.fontSize),
       style: DEFAULT_STYLE,
     },
     warnings,
