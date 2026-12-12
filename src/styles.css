@@ -388,6 +388,25 @@ kbd {
   border-radius: 6px;
   background: #f8fafc;
 }
+/* Four checkboxes and three buttons in one line: each keeps the width of its
+   text, and the buttons move to the next line when a wider font needs it. */
+.panel .column-editor .row.small {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.panel .column-editor .row.small > label {
+  flex: none;
+  gap: 3px;
+}
+.panel .column-editor .row.small > label + label {
+  margin-left: 3px;
+}
+.panel .column-editor .row.small input {
+  margin: 0;
+}
+.panel .column-editor .row.small button {
+  padding: 2px 5px;
+}
 
 /* ---------- Palette ---------- */
 
