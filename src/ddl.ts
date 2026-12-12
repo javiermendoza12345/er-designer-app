@@ -67,6 +67,9 @@ export function columnIdFromHandle(handle: string | null | undefined): string | 
   return handle ? handle.replace(/-(l|r)$/, '') : null;
 }
 
+/** The same key for two columns whichever comes first, to know whether they are already joined. */
+export const pairKey = (a: string | null | undefined, b: string | null | undefined) => [a ?? '', b ?? ''].sort((x, y) => x.localeCompare(y)).join();
+
 const isOne = (card: Cardinality) => card === 'one' || card === 'zero-one';
 const normalizeType = (type: string) => type.toUpperCase().replace(/\s+/g, '');
 

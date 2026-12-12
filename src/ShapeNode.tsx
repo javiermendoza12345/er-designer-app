@@ -10,7 +10,10 @@ import type { AppNode, ShapeData, ShapeKind, ShapeNode } from './types';
 type GraphicProps = { shape: ShapeKind; w: number; h: number; fill: string; stroke: string; rounded?: boolean; strokeWidth?: number; dash?: string };
 
 /** Shapes that open for writing as soon as they are drawn. */
-export const editOnMount = new Set<string>();
+const editOnMount = new Set<string>();
+export const openForWriting = (id: string) => {
+  editOnMount.add(id);
+};
 
 /** SVG drawing of a shape at size w × h. Also used for the palette previews. */
 export function ShapeGraphic({ shape, w, h, fill, stroke, rounded, strokeWidth: SW = 1.5, dash }: GraphicProps) {

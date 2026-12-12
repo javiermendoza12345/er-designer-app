@@ -21,7 +21,7 @@ import {
 import TableNodeView from './TableNode';
 import RelationEdgeView, { RelationLanesContext, RelationNotationContext } from './RelationEdge';
 import { relationLanes } from './lanes';
-import ShapeNodeView, { editOnMount } from './ShapeNode';
+import ShapeNodeView, { openForWriting } from './ShapeNode';
 import GanttNodeView from './GanttNode';
 import GanttDialog from './GanttDialog';
 import { newGantt } from './gantt';
@@ -40,7 +40,7 @@ import ElementPanel from './ElementPanel';
 import type { Align, FormatTools, InspectorTab, Stack } from './Inspector';
 import { applyStyle, displayNode, isLocked, patchStyle, plainNode, resetStyle, styleOf, withFormat, withGroups, type CopiedStyle } from './format';
 import Legend, { legendItems } from './Legend';
-import { cardinalityConflict, columnIdFromHandle, parentSide } from './ddl';
+import { cardinalityConflict, columnIdFromHandle, pairKey, parentSide } from './ddl';
 import TopBar, { Icon, type Menu, type Tool } from './TopBar';
 import ShortcutsDialog from './ShortcutsDialog';
 import { snapshotOf, useHistory, type HistoryState, type Snapshot } from './history';
@@ -354,7 +354,7 @@ function Editor({ start }: { start: Start }) {
   const attachFile = useCallback((next: Promise<FileLink | null>) => {
     link.current = next;
     setFileName('');
-    next.then((found) => link.current === next && setFileName(found?.handle.name ?? ''));
+    next.then((found) => link.current === next && setFileName(found?.handle.name ?? '')).catch(() => {}); // without its name, the next save asks where
   }, []);
   useEffect(() => attachFile(recallLink(start.projectId)), [start.projectId, attachFile]);
 
@@ -397,7 +397,7 @@ function Editor({ start }: { start: Start }) {
           return;
         }
         target = result.link;
-        rememberLink(open.id, target);
+        void rememberLink(open.id, target);
       } else {
         downloadJson(file);
       }
@@ -481,9 +481,9 @@ function Editor({ start }: { start: Start }) {
         const to = target.data.columns.find((c) => c.id === targetColumn);
         if (!from || !to) return;
         // One relation per pair of columns, whichever side or direction it was drawn from.
-        const pair = [from.id, to.id].sort().join();
+        const pair = pairKey(from.id, to.id);
         const exists = getEdges().some(
-          (e) => isRelation(e) && [columnIdFromHandle(e.sourceHandle), columnIdFromHandle(e.targetHandle)].sort().join() === pair,
+          (e) => isRelation(e) && pairKey(columnIdFromHandle(e.sourceHandle), columnIdFromHandle(e.targetHandle)) === pair,
         );
         if (exists) return;
         // The "many" side is the table that holds the foreign key, even when the line was drawn from it.
@@ -617,7 +617,7 @@ function Editor({ start }: { start: Start }) {
     const added = addTopic(nodes, edges, chosen[0].id, how, { fontSize: style.fontSize, theme: themeOf(style) });
     if (!added) return false;
     checkpoint();
-    editOnMount.add(added.id);
+    openForWriting(added.id);
     setNodes(added.nodes);
     setEdges(added.edges);
     // Out of sight it could not be written.
@@ -1481,7 +1481,7 @@ function Editor({ start }: { start: Start }) {
       } else loadDiagram(opened, known && { id: known.id, savedHash: key });
       if (fileLink) {
         attachFile(Promise.resolve(fileLink));
-        rememberLink(project.current.id, fileLink);
+        void rememberLink(project.current.id, fileLink);
       }
     } catch (err) {
       alert(err instanceof Error ? err.message : 'No se pudo abrir el archivo.');
@@ -1842,7 +1842,7 @@ function Editor({ start }: { start: Start }) {
           openIds={tabs.map((t) => t.id)}
           onOpen={(p) => {
             setShowRecent(false);
-            if (tabs.some((t) => t.id === p.id)) activate(p.id);
+            if (tabs.some((t) => t.id === p.id)) void activate(p.id);
             else loadDiagram(p.file, p);
           }}
           onClose={closeRecent}
@@ -1893,8 +1893,8 @@ export default function App() {
     if (start) return;
     const { projectId } = loadFromBrowser();
     getProject(projectId ?? '')
-      .catch(() => null)
-      .then((p) => setStart(p ? { file: p.file, projectId: p.id, savedHash: p.savedHash ?? diagramHash(p.file) } : sampleStart()));
+      .then((p) => setStart(p ? { file: p.file, projectId: p.id, savedHash: p.savedHash ?? diagramHash(p.file) } : sampleStart()))
+      .catch(() => setStart(sampleStart()));
   }, [start]);
   if (!start) return null;
   return (

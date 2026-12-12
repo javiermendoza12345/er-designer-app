@@ -348,7 +348,7 @@ export default function DataTableDialog({ data, isNew, diagramFont, wordPaint, o
                 accept=".csv,.tsv,.txt,.md,text/csv,text/plain"
                 hidden
                 onChange={(e) => {
-                  openFile(e.target.files?.[0]);
+                  openFile(e.target.files?.[0]).catch(() => setError('No se pudo leer el archivo.'));
                   e.target.value = '';
                 }}
               />

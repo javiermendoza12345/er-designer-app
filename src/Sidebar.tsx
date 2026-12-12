@@ -148,6 +148,14 @@ export default function Sidebar({ kind, style, onStyleChange, onTheme, onAdd, on
               title={item.label}
               onDragStart={(e) => onDragStart(e, item.key)}
               onClick={() => onAdd(item.key)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                e.stopPropagation();
+                onAdd(item.key);
+              }}
             >
               <Preview itemKey={item.key} />
               <span>{item.label}</span>

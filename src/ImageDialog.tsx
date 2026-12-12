@@ -188,7 +188,7 @@ export default function ImageDialog({ openKind, onOpen, onClose }: Props) {
                 className="row"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (address.trim()) loadUrl();
+                  if (address.trim()) void loadUrl();
                 }}
               >
                 <input type="url" aria-label="Dirección de la imagen" placeholder="o la dirección: https://…/diagrama.png" value={address} onChange={(e) => setAddress(e.target.value)} />

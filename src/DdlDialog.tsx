@@ -14,7 +14,9 @@ type Props = {
 
 function loadOptions(): DdlOptions {
   try {
-    return { schema: '', includeDrop: false, ...JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') };
+    // Only what is expected: anything else stored there is ignored.
+    const stored = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}');
+    return { schema: typeof stored.schema === 'string' ? stored.schema.slice(0, 128) : '', includeDrop: stored.includeDrop === true };
   } catch {
     return { schema: '', includeDrop: false };
   }

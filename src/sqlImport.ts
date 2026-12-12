@@ -5,6 +5,7 @@
  * and COMMENT ON TABLE/COLUMN. A script may alter tables it does not create: those changes go to the diagram's tables. Everything else (sequences, indexes, ALTER SESSION, SELECT,
  * PL/SQL blocks, ...) is counted and ignored.
  */
+import { pairKey } from './ddl';
 import {
   newId,
   TABLE_HEADER_COLOR,
@@ -833,9 +834,9 @@ export function buildDiagram(parsed: ParsedScript, existing: TableNode[], option
         return;
       }
       childCol.fk = true;
-      const pair = [parentCol.id, childCol.id].sort().join();
+      const pair = pairKey(parentCol.id, childCol.id);
       const columnOf = (handle?: string | null) => handle?.replace(/-[lr]$/, '');
-      if (existingEdges.some((e) => [columnOf(e.sourceHandle), columnOf(e.targetHandle)].sort().join() === pair)) return; // already drawn
+      if (existingEdges.some((e) => pairKey(columnOf(e.sourceHandle), columnOf(e.targetHandle)) === pair)) return; // already drawn
       const targetCard: Cardinality =
         childCol.pk && fk.childColumns.length === 1 ? 'zero-one' : childCol.nullable ? 'zero-many' : 'many';
       edges.push({
