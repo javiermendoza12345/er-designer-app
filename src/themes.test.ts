@@ -122,6 +122,14 @@ describe('temas propios', () => {
     for (const bad of ['', '[]', '{"app":"er-designer","themes":[]}', '{"app":"er-designer-themes","themes":[{"label":"x"}]}']) expect(() => parseThemes(bad)).toThrow(/temas/);
   });
 
+  it('lo guardado a mano en el navegador se limpia al leerlo', () => {
+    const bad = 'red;background:url(https://example.com/x)';
+    localStorage.setItem('er-designer:themes', JSON.stringify([{ ...mine(), shapeText: bad, edge: '<img src=x onerror=alert(1)>', extra: bad }, { ...mine(), header: bad }]));
+    const read = loadThemes();
+    expect(read).toHaveLength(1);
+    expect(JSON.stringify(read)).not.toMatch(/url\(|<img|extra/);
+  });
+
   it('un tema ajeno queda con valores válidos', () => {
     const theme = cleanTheme({ id: 'classic', label: ' A ', header: '#111111', fontFamily: 'Arial"; } body {', fontSize: 900, body: 'url(x)', rounded: 'si' })!;
     expect(theme.id).not.toBe('classic');

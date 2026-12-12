@@ -1331,7 +1331,9 @@ function Editor({ start }: { start: Start }) {
   };
   const saveTheme = (edited: Theme, apply: boolean): string | null => {
     // The same cleaning it gets when it is read back, so the diagram does not look changed after reopening it.
-    const next = cleanTheme(edited) ?? edited;
+    const next = cleanTheme(edited);
+    // Kept as it is, it would be discarded when read back and the theme would be lost.
+    if (!next) return 'El color del encabezado no es válido. Elige otro y vuelve a guardar.';
     try {
       setMyThemes(putTheme(next));
     } catch (err) {
