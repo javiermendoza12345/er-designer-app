@@ -2,6 +2,16 @@
 
 Editor de diagramas en el navegador: entidad-relación (con SQL de Oracle), diagramas de flujo y UML (clases, casos de uso, actividad / estados y secuencia) y tablas de datos para documentos. Arrastras los elementos, los acomodas, cambias fuentes y colores y exportas el diagrama a ocho formatos.
 
+![Diagrama entidad-relación de una tienda en ER Designer, con el panel Estilo abierto](docs/img/entidad-relacion.png)
+
+## Capturas
+
+| Diagrama de flujo | UML: clases |
+|---|---|
+| [![Diagrama de flujo con una decisión seleccionada](docs/img/flujo.png)](docs/img/flujo.png) | [![Diagrama de clases con herencia e interfaz](docs/img/uml-clases.png)](docs/img/uml-clases.png) |
+| **UML: secuencia** | **SQL de Oracle generado** |
+| [![Diagrama de secuencia con cuatro participantes](docs/img/uml-secuencia.png)](docs/img/uml-secuencia.png) | [![Script CREATE TABLE generado desde el diagrama](docs/img/sql-oracle.png)](docs/img/sql-oracle.png) |
+
 ## Uso diario (sin servidor)
 
 Abre `dist/index.html` con doble clic. Es un solo archivo con todo incluido, así que puedes copiarlo a cualquier carpeta o equipo.
