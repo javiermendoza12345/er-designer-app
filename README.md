@@ -152,3 +152,7 @@ Tablas sencillas de filas y columnas para documentos. Tienen su propio tipo de d
 | `src/useRowOffsets.ts`, `src/useEscape.ts` | Utilidades de React |
 | `src/editor.test.ts`, `src/dataTable.test.ts`, `src/themes.test.ts`, `src/tabs.test.ts`, `src/noteText.test.ts` | Pruebas automáticas |
 | `src/types.ts` | Tipos y valores por defecto |
+
+## Licencia
+
+[MIT](LICENSE): puedes usar, modificar y compartir el código, conservando el aviso de la licencia.
