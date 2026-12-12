@@ -1,8 +1,9 @@
 import { createContext, memo, useContext } from 'react';
-import { BaseEdge, getSmoothStepPath, Position, useInternalNode, type EdgeProps } from '@xyflow/react';
+import { BaseEdge, Position, useInternalNode, type EdgeProps } from '@xyflow/react';
 import { lineVars } from './format';
 import { LookContext, roughPath, seedOf } from './sketch';
-import type { Lane } from './lanes';
+import { relationPath, type Lane } from './lanes';
+import type { Point } from './routes';
 import { columnIdFromHandle, parentSide } from './ddl';
 import type { Cardinality, RelationEdge, RelationNotation, TableNode } from './types';
 
@@ -12,6 +13,8 @@ export const RelationNotationContext = createContext<RelationLook>({ notation: '
 
 /** Where the vertical segment goes for relations that share their way with others (see lanes.ts). */
 export const RelationLanesContext = createContext<Map<string, Lane>>(new Map());
+/** The texts that do not go in the middle of their line. */
+export const RelationTextsContext = createContext<Map<string, Point>>(new Map());
 
 /** Multiplicity written next to a table in arrow notation (same wording as the panel). */
 const MULTIPLICITY: Record<Cardinality, string> = { one: '1', 'zero-one': '0..1', many: '1..N', 'zero-many': '0..N' };
@@ -91,18 +94,9 @@ function RelationEdgeView(props: EdgeProps<RelationEdge>) {
   const parent = useParentEnd(props);
   const lane = useContext(RelationLanesContext).get(id);
   const { sketch, rounded } = useContext(LookContext);
-  // `offset` keeps a straight segment next to each table, where the symbols sit.
-  const [path, labelX, labelY] = getSmoothStepPath({
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetX,
-    targetY,
-    targetPosition,
-    centerX: lane?.centerX,
-    offset: lane?.offset ?? (notation === 'arrow' ? 24 : 32),
-    borderRadius: rounded ? 16 : notation === 'arrow' ? 3 : 6,
-  });
+  const textAt = useContext(RelationTextsContext).get(id);
+  const [path, middleX, middleY] = relationPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition }, lane, notation, rounded);
+  const [labelX, labelY] = textAt ?? [middleX, middleY];
 
   return (
     <g style={lineVars(data)} className={data?.color ? 'own-color' : undefined}>

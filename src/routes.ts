@@ -3,12 +3,12 @@ import { CONTAINER_SHAPES, LABEL_ABOVE, LABEL_OUTSIDE } from './diagramKinds';
 import { orientLinks, tableSize } from './layout';
 import type { AppEdge, AppNode, LinkPathKind } from './types';
 
-type Point = [x: number, y: number];
-type Rect = { left: number; top: number; right: number; bottom: number };
-type Side = 't' | 'r' | 'b' | 'l';
+export type Point = [x: number, y: number];
+export type Rect = { left: number; top: number; right: number; bottom: number };
+export type Side = 't' | 'r' | 'b' | 'l';
 
 const SIDES: Side[] = ['t', 'r', 'b', 'l'];
-const POSITIONS: Record<Side, Position> = { t: Position.Top, r: Position.Right, b: Position.Bottom, l: Position.Left };
+export const POSITIONS: Record<Side, Position> = { t: Position.Top, r: Position.Right, b: Position.Bottom, l: Position.Left };
 
 type PathParams = { sourceX: number; sourceY: number; targetX: number; targetY: number; sourcePosition: Position; targetPosition: Position };
 
@@ -49,9 +49,9 @@ export function pointAt(points: Point[], fraction: number): Point {
   return points[points.length - 1];
 }
 
-const overlap = (a: Rect, b: Rect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+export const overlap = (a: Rect, b: Rect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 const within = (a: Rect, b: Rect) => a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom;
-const grow = (r: Rect, by: number): Rect => ({ left: r.left - by, top: r.top - by, right: r.right + by, bottom: r.bottom + by });
+export const grow = (r: Rect, by: number): Rect => ({ left: r.left - by, top: r.top - by, right: r.right + by, bottom: r.bottom + by });
 
 /** Whether a segment goes through a box (Liang-Barsky). */
 function cuts([x1, y1]: Point, [x2, y2]: Point, r: Rect): boolean {
@@ -69,7 +69,7 @@ function cuts([x1, y1]: Point, [x2, y2]: Point, r: Rect): boolean {
   }
   return from < to;
 }
-const passes = (points: Point[], r: Rect) => points.some((p, i) => i > 0 && cuts(points[i - 1], p, r));
+export const passes = (points: Point[], r: Rect) => points.some((p, i) => i > 0 && cuts(points[i - 1], p, r));
 
 type Route = { points: Point[]; text?: Rect };
 type Choice = Route & { cost: number; sourceHandle: Side; targetHandle: Side; textAt?: number };

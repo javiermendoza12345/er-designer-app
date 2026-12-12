@@ -1,5 +1,5 @@
 import { CONTAINER_SHAPES, NESTED_KINDS } from './diagramKinds';
-import { layoutTables, orientEdges, tableSize, textRoom } from './layout';
+import { frameTitleWidth, layoutTables, orientEdges, tableSize, textRoom } from './layout';
 import { layoutMind } from './mindmap';
 import { routeLinks } from './routes';
 import { SPACING_FACTOR, type Spacing } from './spacing';
@@ -198,7 +198,7 @@ function layoutCircle(boxes: Box[], gap: number): void {
   }
 }
 
-function layoutGrid(boxes: Box[], gap: number): void {
+function layoutGrid(boxes: Box[], gap: number, across: number): void {
   const cols = Math.ceil(Math.sqrt(boxes.length));
   const widths: number[] = [];
   const heights: number[] = [];
@@ -207,10 +207,10 @@ function layoutGrid(boxes: Box[], gap: number): void {
     const row = Math.floor(i / cols);
     heights[row] = Math.max(heights[row] ?? 0, b.h);
   });
-  const offset = (sizes: number[], i: number) => sizes.slice(0, i).reduce((sum, s) => sum + s + gap, 0);
+  const offset = (sizes: number[], i: number, room: number) => sizes.slice(0, i).reduce((sum, s) => sum + s + room, 0);
   boxes.forEach((b, i) => {
-    b.x = offset(widths, i % cols);
-    b.y = offset(heights, Math.floor(i / cols));
+    b.x = offset(widths, i % cols, across);
+    b.y = offset(heights, Math.floor(i / cols), gap);
   });
 }
 
@@ -320,6 +320,7 @@ export function contentsOf(frameIds: Set<string>, nodes: AppNode[], fontSize: nu
 
 /** Room a frame leaves around its contents, enough for a line with its text to go around them; the title goes on top. */
 const FRAME_PAD = { side: 36, top: 74, bottom: 46 };
+const MAX_TITLE_ROOM = 520;
 
 /**
  * Arranges what is inside each frame first, and then the frames as if they were single elements,
@@ -370,9 +371,12 @@ function arrangeFrames(id: ArrangeId, nodes: AppNode[], edges: AppEdge[], option
         return { id: key, ...n.position, w: s.width, h: s.height };
       }),
     );
-    const width = b.width + FRAME_PAD.side * 2;
+    // Wide enough for its title to fit, in two lines, at one side of a line that comes in through the middle.
+    const own = byId.get(parent)!;
+    const title = own.type === 'shape' && own.data.shape === 'lane' ? 0 : Math.min(frameTitleWidth(own, options.fontSize) * 1.15 + 34, MAX_TITLE_ROOM);
+    const width = Math.max(b.width + FRAME_PAD.side * 2, Math.round(title));
     const height = b.height + FRAME_PAD.top + FRAME_PAD.bottom;
-    byId.set(parent, { ...byId.get(parent)!, position: { x: b.left - FRAME_PAD.side, y: b.top - FRAME_PAD.top }, width, height, measured: { width, height } });
+    byId.set(parent, { ...byId.get(parent)!, position: { x: b.left - Math.round((width - b.width) / 2), y: b.top - FRAME_PAD.top }, width, height, measured: { width, height } });
   };
   place();
   return nodes.map((n) => byId.get(n.id)!);
@@ -411,6 +415,8 @@ export function arrange(
   // Tables are joined on their left and right sides: they need more room across than down.
   const gap = (kind === 'er' ? 70 : 50) * factor;
   const lineGap = Math.max((kind === 'er' ? 140 : 90) * factor, kind === 'er' ? 84 : 40);
+  // The lines between tables always run across, so their texts need room in every arrangement.
+  const across = kind === 'er' ? Math.max(lineGap, textRoom(movable, edges, fontSize)) : lineGap;
 
   switch (id) {
     case 'flow-tb':
@@ -425,7 +431,7 @@ export function arrange(
       const trees = forest(boxes, graph);
       for (const tree of trees) {
         if (id === 'radial') layoutRadial(tree, byId, gap);
-        else layoutTree(tree, byId, id === 'tree-tb', id === 'tree-tb' ? lineGap * 0.6 : gap, id === 'tree-tb' ? gap * 1.3 : Math.max(lineGap, textRoom(movable, edges, fontSize)));
+        else layoutTree(tree, byId, id === 'tree-tb', id === 'tree-tb' ? Math.max(lineGap * 0.6, across > lineGap ? across : 0) : gap, id === 'tree-tb' ? gap * 1.3 : Math.max(lineGap, textRoom(movable, edges, fontSize)));
       }
       pack(trees.map((t) => [...t.depth.keys()].map((k) => byId.get(k)!)), lineGap);
       break;
@@ -445,7 +451,7 @@ export function arrange(
       // Related elements next to each other.
       const order = forest(boxes, graph).flatMap((t) => [...t.depth.keys()].map((k) => byId.get(k)!));
       if (id === 'circle') layoutCircle(order, gap);
-      else layoutGrid(order, lineGap);
+      else layoutGrid(order, lineGap, across);
       removeOverlaps(order, gap / 2);
       break;
     }

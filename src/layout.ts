@@ -51,8 +51,16 @@ export function tableSize(node: AppNode, fontSize: number, expanded = false): Si
 /** Room the longest text of a link needs between two elements side by side, with its arrow; 0 without texts. */
 export function textRoom(nodes: AppNode[], edges: AppEdge[], fontSize: number): number {
   const ids = new Set(nodes.map((n) => n.id));
-  const longest = Math.max(0, ...edges.map((e) => (e.type === 'link' && ids.has(e.source) && ids.has(e.target) ? (e.data?.label.trim().length ?? 0) : 0)));
-  return longest && Math.min(longest * fontSize * 0.5, 180) + 44;
+  const longest = Math.max(0, ...edges.map((e) => (e.type !== 'message' && ids.has(e.source) && ids.has(e.target) ? (e.data?.label?.trim().length ?? 0) : 0)));
+  // Relations have their cardinality symbols at both ends.
+  const ends = edges.some((e) => e.type === 'relation') ? 76 : 44;
+  return longest && Math.min(longest * fontSize * 0.5, 180) + ends;
+}
+
+/** Width of the title of a frame written in one line. */
+export function frameTitleWidth(node: AppNode, fontSize: number): number {
+  if (node.type !== 'shape') return 0;
+  return Math.max(...node.data.label.split('\n').map((l) => l.trim().length)) * (node.data.fontSize || fontSize) * 0.58;
 }
 
 /**

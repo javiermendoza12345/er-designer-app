@@ -26,7 +26,7 @@ Abre `dist/index.html` con doble clic. Es un solo archivo con todo incluido, as�
 
 El archivo ya compilado está en el repositorio: descarga [`dist/index.html`](dist/index.html) (en GitHub, botón *Download raw file*) y ábrelo, sin instalar nada. Después de cambiar el código, ejecuta `npm run build` y sube también el `dist/index.html` nuevo para que siga al día.
 
-La versión en línea se publica sola con cada cambio en `main` ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)): instala, prueba, compila y sube `dist`. En una copia propia del repositorio hay que activarla una vez en *Settings → Pages → Source: GitHub Actions*. Los diagramas de la versión en línea y los del archivo local se guardan por separado; para pasarlos de una a otro usa el `.json`.
+La versión en línea se publica sola con cada cambio en `main` ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)): prueba, compila y sube `dist`; si una prueba falla, no se publica. En una copia propia del repositorio hay que activarla una vez en *Settings → Pages → Source: GitHub Actions*. Los diagramas de la versión en línea y los del archivo local se guardan por separado; para pasarlos de una a otro usa el `.json`.
 
 ## Desarrollo
 
@@ -38,6 +38,8 @@ npm run dev        # http://localhost:5173 con recarga automática
 npm run build      # genera dist/index.html (un solo archivo)
 npm test           # pruebas automáticas (vitest)
 ```
+
+GitHub revisa los tipos, corre las pruebas y compila en cada subida y en cada *pull request* ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). El resultado aparece en la pestaña *Actions* y junto a cada commit.
 
 ## Funciones
 
@@ -135,12 +137,21 @@ Tablas sencillas de filas y columnas para documentos. Tienen su propio tipo de d
 
 | Archivo | Qué hace |
 |---|---|
-| `src/App.tsx` | Editor: lienzo, barra de herramientas, arrastrar y soltar, conexiones, exportación |
+| `src/App.tsx` | Editor: une el lienzo, los paneles y las ventanas con las partes de abajo |
+| `src/editorCore.ts` | Lo que comparten las partes del editor |
+| `src/editorMenus.ts` | Menús y barra de iconos |
+| `src/start.ts` | Con qué diagrama se abre |
+| `src/useOpenProject.ts`, `src/useDocuments.ts` | Proyecto abierto, pestañas y guardado automático; abrir, crear, cerrar y guardar en archivo |
+| `src/useNewElements.ts`, `src/useConnections.ts`, `src/useNodeDrag.ts` | Agregar elementos, unirlos con líneas y moverlos |
+| `src/useSelection.ts`, `src/useClipboard.ts`, `src/useElementEdits.ts` | Cambios a lo seleccionado, copiar y pegar, y edición desde el panel derecho |
+| `src/useSearch.ts`, `src/useShortcuts.ts`, `src/useThemes.ts`, `src/useDialogs.ts` | Búsqueda, atajos de teclado, temas y ventanas abiertas |
+| `src/relationWarning.ts` | Aviso cuando la cardinalidad contradice a la FK |
 | `src/diagramKinds.ts` | Tipos de diagrama, paleta de cada uno, tamaños y colores de las figuras, tipos de línea |
 | `src/NewDiagramDialog.tsx` | Ventana para elegir el tipo de diagrama nuevo |
 | `src/TableNode.tsx` | Cómo se dibuja una tabla |
 | `src/ShapeNode.tsx` | Figuras de todos los tipos (SVG), edición de texto con doble clic |
 | `src/routes.ts` | Camino de las líneas y lugar de su texto, para que no queden detrás de los elementos |
+| `src/textPlaces.ts`, `src/useTextPlaces.ts` | Lugar de los textos entre tablas y de los títulos de los marcos cuando algo los taparía |
 | `src/swimlanes.ts` | Carriles de un proceso: a cuál pertenece cada paso, orden y acomodo |
 | `src/mindmap.ts` | Árbol y acomodo de los mapas mentales |
 | `src/gantt.ts`, `src/GanttNode.tsx`, `src/GanttDialog.tsx` | Plan de trabajo: fechas y dependencias, dibujo y editor |
@@ -196,7 +207,7 @@ Tablas sencillas de filas y columnas para documentos. Tienen su propio tipo de d
 | `src/ImageDialog.tsx` | Ventana de convertir imagen |
 | `src/ErrorBoundary.tsx` | Pantalla de recuperación si algo falla |
 | `src/useRowOffsets.ts`, `src/useEscape.ts`, `src/useCopy.ts` | Utilidades de React |
-| `src/editor.test.ts`, `src/kinds.test.ts`, `src/dataTable.test.ts`, `src/themes.test.ts`, `src/tabs.test.ts`, `src/noteText.test.ts`, `src/dialects.test.ts`, `src/compare.test.ts`, `src/mermaid.test.ts`, `src/drawioImport.test.ts` | Pruebas automáticas |
+| `src/editor.test.ts`, `src/kinds.test.ts`, `src/dataTable.test.ts`, `src/themes.test.ts`, `src/tabs.test.ts`, `src/noteText.test.ts`, `src/dialects.test.ts`, `src/compare.test.ts`, `src/mermaid.test.ts`, `src/drawioImport.test.ts`, `src/textPlaces.test.ts` | Pruebas automáticas |
 | `src/types.ts` | Tipos y valores por defecto |
 
 ## Licencia

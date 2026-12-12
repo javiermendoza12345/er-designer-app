@@ -1,5 +1,9 @@
-import type { InternalNode } from '@xyflow/react';
-import type { AppEdge, AppNode } from './types';
+import { getSmoothStepPath, Position, type InternalNode } from '@xyflow/react';
+import { pathPoints, type Point, type Rect } from './routes';
+import { tableSize } from './layout';
+import { CONTAINER_SHAPES } from './diagramKinds';
+import { placeTexts, type DrawnLine } from './textPlaces';
+import type { AppEdge, AppNode, RelationNotation } from './types';
 
 /** Space kept straight next to each table, where the crow's foot symbols sit. */
 const END_CLEARANCE = 30;
@@ -106,6 +110,55 @@ export function relationLanes(
     lanes.set(line.id, { offset });
   }
   return lanes;
+}
+
+type Ends = { sourceX: number; sourceY: number; sourcePosition: Position; targetX: number; targetY: number; targetPosition: Position };
+
+/** SVG path of a relation and the middle of it. */
+export function relationPath(ends: Ends, lane: Lane | undefined, notation: RelationNotation, rounded: boolean): [path: string, x: number, y: number] {
+  const [path, x, y] = getSmoothStepPath({
+    ...ends,
+    centerX: lane?.centerX,
+    // Keeps a straight segment next to each table, where the symbols sit.
+    offset: lane?.offset ?? (notation === 'arrow' ? 24 : 32),
+    borderRadius: rounded ? 16 : notation === 'arrow' ? 3 : 6,
+  });
+  return [path, x, y];
+}
+
+/** Where to write the texts of the relations that would be behind a table or over something else in the middle. */
+export function relationTexts(
+  nodes: AppNode[],
+  edges: AppEdge[],
+  lanes: Map<string, Lane>,
+  getInternalNode: (id: string) => InternalNode<AppNode> | undefined,
+  look: { notation: RelationNotation; rounded: boolean; fontSize: number },
+): Map<string, Point> {
+  if (!edges.some((e) => e.type === 'relation' && e.data?.label.trim())) return new Map();
+  const positions = new Map(nodes.map((n) => [n.id, n.position]));
+  const lines = edges.flatMap((e): DrawnLine[] => {
+    if (e.type !== 'relation') return [];
+    const from = handlePoint(getInternalNode(e.source), positions.get(e.source), e.sourceHandle);
+    const to = handlePoint(getInternalNode(e.target), positions.get(e.target), e.targetHandle);
+    if (!from || !to) return [];
+    const side = (handle: string | null | undefined) => (handle?.endsWith('-r') ? Position.Right : Position.Left);
+    const [path, x, y] = relationPath(
+      { sourceX: from.x, sourceY: from.y, sourcePosition: side(e.sourceHandle), targetX: to.x, targetY: to.y, targetPosition: side(e.targetHandle) },
+      lanes.get(e.id),
+      look.notation,
+      look.rounded,
+    );
+    const label = e.data?.label.trim();
+    const letters = look.fontSize * 0.9;
+    return [{ id: e.id, points: pathPoints(path), middle: [x, y], text: label ? { width: label.length * letters * 0.55 + 6, height: letters * 1.2 + 4 } : undefined }];
+  });
+  const boxes = nodes
+    .filter((n) => !(n.type === 'shape' && CONTAINER_SHAPES.has(n.data.shape)))
+    .map((n): Rect => {
+      const { width, height } = tableSize(n, look.fontSize);
+      return { left: n.position.x, right: n.position.x + width, top: n.position.y, bottom: n.position.y + height };
+    });
+  return placeTexts(lines, boxes);
 }
 
 /** Crossings between orthogonal lines: horizontal → vertical lane → horizontal. */

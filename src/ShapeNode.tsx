@@ -5,9 +5,10 @@ import { LookContext, seedOf, sketchify } from './sketch';
 import NoteEditor, { NoteText } from './NoteEditor';
 import { C4_SHAPES, CONTAINER_SHAPES, LABEL_ABOVE, LABEL_OUTSIDE, LANE_HEAD, SERVER_DEPTH, SHAPE_DEFAULTS } from './diagramKinds';
 import { laneOwners, stackLanes } from './swimlanes';
+import { FrameTitlesContext } from './useTextPlaces';
 import type { AppNode, ShapeData, ShapeKind, ShapeNode } from './types';
 
-type GraphicProps = { shape: ShapeKind; w: number; h: number; fill: string; stroke: string; rounded?: boolean; strokeWidth?: number; dash?: string };
+type GraphicProps = { shape: ShapeKind; w: number; h: number; fill: string; stroke: string; rounded?: boolean; strokeWidth?: number; dash?: string; head?: number };
 
 /** Shapes that open for writing as soon as they are drawn. */
 const editOnMount = new Set<string>();
@@ -16,7 +17,7 @@ export const openForWriting = (id: string) => {
 };
 
 /** SVG drawing of a shape at size w × h. Also used for the palette previews. */
-export function ShapeGraphic({ shape, w, h, fill, stroke, rounded, strokeWidth: SW = 1.5, dash }: GraphicProps) {
+export function ShapeGraphic({ shape, w, h, fill, stroke, rounded, strokeWidth: SW = 1.5, dash, head = 30 }: GraphicProps) {
   const p = { fill, stroke, strokeWidth: SW, strokeDasharray: dash, vectorEffect: 'non-scaling-stroke' as const };
   const i = SW / 2; // keep strokes inside the box
   switch (shape) {
@@ -191,7 +192,7 @@ export function ShapeGraphic({ shape, w, h, fill, stroke, rounded, strokeWidth: 
       return (
         <>
           <rect {...p} fill="none" x={i} y={i} width={w - SW} height={h - SW} rx={12} />
-          <path {...p} fill="none" d={`M ${i} ${Math.min(30, h * 0.3)} H ${w - i}`} />
+          <path {...p} fill="none" d={`M ${i} ${Math.min(head, h * 0.3)} H ${w - i}`} />
         </>
       );
     case 'startEvent':
@@ -349,10 +350,14 @@ function ShapeNodeView({ id, data, selected, width, height }: NodeProps<ShapeNod
   const w = width ?? defaults.width;
   const h = height ?? defaults.height;
   const { updateNode, updateNodeData, getNodes, setNodes } = useReactFlow<AppNode>();
-  const { sketch, rounded } = useContext(LookContext);
+  const { sketch, rounded, fontSize } = useContext(LookContext);
   const { format } = data;
   const gradientId = `fill-${seedOf(id)}-${id.replace(/\W/g, '')}`;
+  // A line goes through the title of this frame: it moves to one side, in more than one row if it needs them.
+  const place = useContext(FrameTitlesContext).get(id);
+  const titleHeight = place && Math.max(30, Math.ceil(place.lines * (data.fontSize || fontSize) * 1.1) + 4);
   const graphic = ShapeGraphic({
+    head: titleHeight,
     shape: data.shape,
     w,
     h,
@@ -454,7 +459,7 @@ function ShapeNodeView({ id, data, selected, width, height }: NodeProps<ShapeNod
         <div
           ref={labelRef}
           className={`shape-label${outside ? ' outside' : ''}${LABEL_ABOVE.has(data.shape) ? ' above' : ''}`}
-          style={{ ...(outside ? {} : labelBox(data.shape, w, h)), ...textStyle, ...labelStyle(format) }}
+          style={{ ...(outside ? {} : labelBox(data.shape, w, h)), ...textStyle, ...labelStyle(format), ...(place && { left: place.left, right: place.right, height: titleHeight, lineHeight: 1.1 }) }}
         >
           {data.shape === 'state' ? (
             <>
