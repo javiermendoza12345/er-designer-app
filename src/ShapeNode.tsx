@@ -1,0 +1,327 @@
+import { memo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { Handle, NodeResizer, Position, useReactFlow, useUpdateNodeInternals, useViewport, type NodeProps } from '@xyflow/react';
+import { dashOf, labelStyle, rotatedSide } from './format';
+import { LookContext, seedOf, sketchify } from './sketch';
+import NoteEditor, { NoteText } from './NoteEditor';
+import { CONTAINER_SHAPES, LABEL_OUTSIDE, SHAPE_DEFAULTS } from './diagramKinds';
+import type { ShapeData, ShapeKind, ShapeNode } from './types';
+
+type GraphicProps = { shape: ShapeKind; w: number; h: number; fill: string; stroke: string; rounded?: boolean; strokeWidth?: number; dash?: string };
+
+/** SVG drawing of a shape at size w × h. Also used for the palette previews. */
+export function ShapeGraphic({ shape, w, h, fill, stroke, rounded, strokeWidth: SW = 1.5, dash }: GraphicProps) {
+  const p = { fill, stroke, strokeWidth: SW, strokeDasharray: dash, vectorEffect: 'non-scaling-stroke' as const };
+  const i = SW / 2; // keep strokes inside the box
+  switch (shape) {
+    case 'decision':
+      return <polygon {...p} points={`${w / 2},${i} ${w - i},${h / 2} ${w / 2},${h - i} ${i},${h / 2}`} />;
+    case 'terminator':
+      return <rect {...p} x={i} y={i} width={w - SW} height={h - SW} rx={(h - SW) / 2} />;
+    case 'data': {
+      const s = Math.min(w * 0.15, h * 0.5);
+      return <polygon {...p} points={`${s},${i} ${w - i},${i} ${w - s},${h - i} ${i},${h - i}`} />;
+    }
+    case 'document': {
+      const wave = Math.min(h * 0.12, 12);
+      return (
+        <path
+          {...p}
+          d={`M ${i} ${i} H ${w - i} V ${h - wave} C ${w * 0.75} ${h - wave * 2.6}, ${w * 0.5} ${h + wave * 0.6}, ${w * 0.25} ${h - wave} S ${i} ${h - wave * 1.4}, ${i} ${h - wave * 1.2} Z`}
+        />
+      );
+    }
+    case 'subprocess': {
+      const s = Math.min(12, w * 0.08);
+      return (
+        <>
+          <rect {...p} x={i} y={i} width={w - SW} height={h - SW} rx={rounded ? 10 : 0} />
+          <path {...p} fill="none" d={`M ${s} ${i} V ${h - i} M ${w - s} ${i} V ${h - i}`} />
+        </>
+      );
+    }
+    case 'database': {
+      const ry = Math.min(h * 0.14, 14);
+      return (
+        <>
+          <path {...p} d={`M ${i} ${ry} V ${h - ry} A ${w / 2 - i} ${ry - i} 0 0 0 ${w - i} ${h - ry} V ${ry}`} />
+          <ellipse {...p} cx={w / 2} cy={ry} rx={w / 2 - i} ry={ry - i} />
+        </>
+      );
+    }
+    case 'connector':
+    case 'initial':
+      return <ellipse {...p} cx={w / 2} cy={h / 2} rx={w / 2 - i} ry={h / 2 - i} />;
+    case 'final':
+      return (
+        <>
+          <ellipse {...p} fill="#ffffff" cx={w / 2} cy={h / 2} rx={w / 2 - i} ry={h / 2 - i} />
+          <ellipse fill={fill} cx={w / 2} cy={h / 2} rx={w / 2 - 6} ry={h / 2 - 6} />
+        </>
+      );
+    case 'note': {
+      const f = Math.min(16, w * 0.2, h * 0.3);
+      return (
+        <>
+          <path {...p} d={`M ${i} ${i} H ${w - f} L ${w - i} ${f} V ${h - i} H ${i} Z`} />
+          <path {...p} d={`M ${w - f} ${i} V ${f} H ${w - i}`} />
+        </>
+      );
+    }
+    case 'actor': {
+      const figH = h - 26;
+      const cx = w / 2;
+      const r = Math.min(figH * 0.14, w * 0.22);
+      const neck = r * 2 + 2;
+      const hip = figH * 0.62;
+      const arms = neck + figH * 0.12;
+      const half = Math.min(w * 0.38, figH * 0.25);
+      return (
+        <g {...p}>
+          <circle cx={cx} cy={r + 1} r={r} />
+          <path
+            fill="none"
+            d={`M ${cx} ${neck} V ${hip} M ${cx - half} ${arms} H ${cx + half} M ${cx} ${hip} L ${cx - half} ${figH} M ${cx} ${hip} L ${cx + half} ${figH}`}
+          />
+        </g>
+      );
+    }
+    case 'usecase':
+      return <ellipse {...p} cx={w / 2} cy={h / 2} rx={w / 2 - i} ry={h / 2 - i} />;
+    case 'boundary':
+      return (
+        <>
+          <rect {...p} fill="none" x={i} y={i} width={w - SW} height={h - SW} rx={4} />
+          <path {...p} fill="none" d={`M ${i} 30 H ${w - i}`} strokeDasharray="2 3" />
+        </>
+      );
+    case 'package': {
+      const tabW = Math.min(w * 0.4, 90);
+      return (
+        <>
+          <rect {...p} x={i} y={i} width={tabW} height={20} />
+          <rect {...p} x={i} y={20} width={w - SW} height={h - 20 - i} />
+        </>
+      );
+    }
+    case 'action':
+      return <rect {...p} x={i} y={i} width={w - SW} height={h - SW} rx={Math.min(16, h / 2)} />;
+    case 'state':
+      return (
+        <>
+          <rect {...p} x={i} y={i} width={w - SW} height={h - SW} rx={12} />
+          <path {...p} d={`M ${i} 30 H ${w - i}`} />
+        </>
+      );
+    case 'bar':
+      return <rect fill={fill} x={0} y={0} width={w} height={h} rx={2} />;
+    case 'process':
+    default:
+      return <rect {...p} x={i} y={i} width={w - SW} height={h - SW} rx={rounded ? 10 : 0} />;
+  }
+}
+
+/** Padding that keeps the label inside the drawable area of each shape. */
+function labelBox(shape: ShapeKind, w: number, h: number): CSSProperties {
+  switch (shape) {
+    case 'decision':
+      return { inset: `${h * 0.18}px ${w * 0.2}px` };
+    case 'data':
+      return { inset: `4px ${Math.min(w * 0.15, h * 0.5)}px` };
+    case 'terminator':
+      return { inset: `2px ${h * 0.35}px` };
+    case 'database':
+      return { inset: `${Math.min(h * 0.28, 28)}px 6px 4px` };
+    case 'document':
+      return { inset: `4px 8px ${Math.min(h * 0.2, 18)}px` };
+    case 'subprocess':
+      return { inset: `4px ${Math.min(12, w * 0.08) + 4}px` };
+    case 'usecase':
+      return { inset: `${h * 0.12}px ${w * 0.14}px` };
+    case 'actor':
+      return { inset: 'auto -40px 0', height: 24, alignItems: 'flex-end' };
+    case 'note':
+      return { inset: '6px 18px 6px 8px', justifyContent: 'flex-start', alignItems: 'flex-start', textAlign: 'left' };
+    case 'boundary':
+      return { inset: '0 8px auto', height: 30, justifyContent: 'center', fontWeight: 700 };
+    case 'package':
+      return { inset: '24px 8px 6px', alignItems: 'flex-start', fontWeight: 700 };
+    case 'state':
+      return { inset: '0', display: 'block' };
+    default:
+      return { inset: '4px 8px' };
+  }
+}
+
+/** The note's editor on the canvas. Its toolbar keeps its size whatever the zoom is. */
+function CanvasNoteEditor({ id, data, onClose }: { id: string; data: ShapeData; onClose: () => void }) {
+  const { zoom } = useViewport();
+  const { updateNodeData } = useReactFlow();
+  const before = useRef({ label: data.label, rich: data.rich });
+  const root = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState(data.fontSize || 13);
+  useLayoutEffect(() => setSize(parseFloat(getComputedStyle(root.current!).fontSize)), [data.fontSize]);
+  return (
+    <div ref={root} className="note-on-canvas" style={{ fontSize: data.fontSize ? `${data.fontSize}px` : undefined }}>
+      <NoteEditor
+        data={data}
+        size={size}
+        onChange={(patch) => updateNodeData(id, patch)}
+        onDone={(keep) => {
+          if (!keep) updateNodeData(id, before.current);
+          onClose();
+        }}
+        barStyle={{ transform: `scale(${1 / zoom})`, transformOrigin: 'left bottom' }}
+      />
+    </div>
+  );
+}
+
+function ShapeNodeView({ id, data, selected, width, height }: NodeProps<ShapeNode>) {
+  const defaults = SHAPE_DEFAULTS[data.shape] ?? SHAPE_DEFAULTS.process;
+  const w = width ?? defaults.width;
+  const h = height ?? defaults.height;
+  const { updateNode, updateNodeData } = useReactFlow();
+  const { sketch, rounded } = useContext(LookContext);
+  const { format } = data;
+  const gradientId = `fill-${seedOf(id)}-${id.replace(/\W/g, '')}`;
+  const graphic = ShapeGraphic({
+    shape: data.shape,
+    w,
+    h,
+    fill: format?.noFill ? 'none' : format?.gradient ? `url(#${gradientId})` : data.fill,
+    stroke: format?.noStroke ? 'none' : data.stroke,
+    rounded,
+    strokeWidth: format?.strokeWidth,
+    dash: dashOf(format),
+  });
+  const rotation = format?.rotation ?? 0;
+  const turn = rotation ? `rotate(${rotation}deg)` : undefined;
+  const flip = format?.flipH || format?.flipV ? `scale(${format.flipH ? -1 : 1}, ${format.flipV ? -1 : 1})` : '';
+  // The connection points move with the figure.
+  const updateNodeInternals = useUpdateNodeInternals();
+  useEffect(() => updateNodeInternals(id), [id, rotation, updateNodeInternals]);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(data.label);
+  const editor = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (editing) {
+      editor.current?.focus();
+      editor.current?.select();
+    }
+  }, [editing]);
+
+  const startEdit = () => {
+    setDraft(data.label);
+    setEditing(true);
+  };
+  const commit = () => {
+    setEditing(false);
+    if (draft !== data.label) updateNodeData(id, { label: draft });
+  };
+
+  // A note grows when what was just written does not fit. Not when it is opened or resized: that size is the user's.
+  const labelRef = useRef<HTMLDivElement>(null);
+  const text = JSON.stringify([data.label, data.rich]);
+  const written = useRef(text);
+  useLayoutEffect(() => {
+    if (editing || written.current === text) return;
+    written.current = text;
+    const label = labelRef.current;
+    if (data.shape !== 'note' || !label) return;
+    const missing = label.scrollHeight - label.clientHeight;
+    if (missing > 0) updateNode(id, { height: h + missing + 2 });
+  }, [editing, text, data.shape, h, id, updateNode]);
+
+  const container = CONTAINER_SHAPES.has(data.shape);
+  const outside = LABEL_OUTSIDE.has(data.shape);
+  const isNote = data.shape === 'note';
+  const textStyle: CSSProperties = {
+    color: data.textColor,
+    fontFamily: data.fontFamily ? `"${data.fontFamily}", var(--er-font)` : undefined,
+    fontSize: data.fontSize ? `${data.fontSize}px` : undefined,
+  };
+
+  const [stateName, ...stateBody] = data.label.split('\n');
+
+  return (
+    <div className={`shape-node shape-${data.shape}${selected ? ' selected' : ''}`} onDoubleClick={startEdit}>
+      <NodeResizer
+        isVisible={selected && !format?.locked}
+        keepAspectRatio={!!format?.keepRatio}
+        minWidth={data.shape === 'bar' ? 20 : 24}
+        minHeight={data.shape === 'bar' ? 4 : 20}
+        color="#2563eb"
+      />
+      <svg className="shape-svg" width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={turn || flip ? { transform: `${turn ?? ''} ${flip}` } : undefined}>
+        {format?.gradient && !format.noFill && (
+          <defs>
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor={data.fill} />
+              <stop offset="1" stopColor={format.gradient} />
+            </linearGradient>
+          </defs>
+        )}
+        {sketch ? sketchify(graphic, seedOf(id)) : graphic}
+      </svg>
+
+      {!editing && data.label && (
+        <div className="shape-turn" style={outside ? undefined : { transform: turn }}>
+        <div
+          ref={labelRef}
+          className={`shape-label${outside ? ' outside' : ''}`}
+          style={{ ...(outside ? {} : labelBox(data.shape, w, h)), ...textStyle, ...labelStyle(format) }}
+        >
+          {data.shape === 'state' ? (
+            <>
+              <div className="state-name">{stateName}</div>
+              {stateBody.length > 0 && <div className="state-body">{stateBody.join('\n')}</div>}
+            </>
+          ) : isNote ? (
+            <NoteText data={data} />
+          ) : (
+            data.label
+          )}
+        </div>
+        </div>
+      )}
+      {editing && isNote && <CanvasNoteEditor id={id} data={data} onClose={() => setEditing(false)} />}
+      {editing && !isNote && (
+        <textarea
+          ref={editor}
+          className="shape-editor nodrag nowheel"
+          style={textStyle}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            // Enter saves; Shift+Enter adds a line; Esc cancels.
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              commit();
+            } else if (e.key === 'Escape') {
+              setEditing(false);
+            }
+            e.stopPropagation();
+          }}
+        />
+      )}
+
+      {!container &&
+        (['t', 'r', 'b', 'l'] as const).map((side) => {
+          const at = rotatedSide(side, w, h, rotation);
+          return (
+            <Handle
+              key={side}
+              id={side}
+              type="source"
+              position={{ t: Position.Top, r: Position.Right, b: Position.Bottom, l: Position.Left }[at.side]}
+              style={rotation ? { left: at.x, top: at.y, right: 'auto', bottom: 'auto', transform: 'translate(-50%, -50%)' } : undefined}
+            />
+          );
+        })}
+    </div>
+  );
+}
+
+export default memo(ShapeNodeView);

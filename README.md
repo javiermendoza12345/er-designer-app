@@ -1,0 +1,154 @@
+# ER Designer
+
+Editor de diagramas en el navegador: entidad-relación (con SQL de Oracle), diagramas de flujo y UML (clases, casos de uso, actividad / estados y secuencia) y tablas de datos para documentos. Arrastras los elementos, los acomodas, cambias fuentes y colores y exportas el diagrama a ocho formatos.
+
+## Uso diario (sin servidor)
+
+Abre `dist/index.html` con doble clic. Es un solo archivo con todo incluido, así que puedes copiarlo a cualquier carpeta o equipo.
+
+El archivo ya compilado está en el repositorio: descarga [`dist/index.html`](dist/index.html) (en GitHub, botón *Download raw file*) y ábrelo, sin instalar nada. Después de cambiar el código, ejecuta `npm run build` y sube también el `dist/index.html` nuevo para que siga al día.
+
+## Desarrollo
+
+Requiere Node.js.
+
+```powershell
+npm install
+npm run dev        # http://localhost:5173 con recarga automática
+npm run build      # genera dist/index.html (un solo archivo)
+npm test           # pruebas automáticas (vitest)
+```
+
+## Funciones
+
+### Barra superior
+
+- **Menús:** *Archivo* (nuevo, abrir, guardar, guardar como, importar SQL y generar SQL Oracle en ER, proyectos recientes, convertir una imagen, importar una tabla de datos, exportar), *Editar* (deshacer, rehacer, cortar, copiar, pegar, duplicar, eliminar, seleccionar todo, buscar), *Vista* (zoom, ajustar vista, mostrar u ocultar paneles, minimapa, cuadrícula y leyenda), *Organizar* (ordenar automáticamente, traer al frente, enviar al fondo, alinear y distribuir) y *Ayuda* (atajos de teclado y manual).
+- **Barra de iconos:** zoom en porcentaje, acercar, alejar y ajustar; deshacer y rehacer; eliminar, duplicar, traer al frente y enviar al fondo; alinear y ordenar; encoger o expandir todas las tablas; importar SQL, SQL Oracle, Desde imagen y Exportar. A la derecha, dos botones muestran u ocultan los paneles laterales. Los iconos se desactivan cuando no aplican (por ejemplo, alinear necesita 2 elementos seleccionados y distribuir 3).
+- **Nombre y tipo:** el nombre del diagrama se edita directamente en la barra azul, junto al tipo de diagrama.
+- **Cambios sin guardar:** si el diagrama cambió desde la última vez que lo guardaste (o abriste) como `.json`, aparece el aviso *Cambios sin guardar*; un clic sobre él lo guarda. El guardado automático en el navegador sigue funcionando aparte.
+- **Guardar en el mismo archivo (Chrome y Edge):** la primera vez, `Ctrl+S` pregunta dónde guardar; después escribe en ese mismo `.json`, sin descargar copias. También funciona con los archivos abiertos con `Ctrl+O` y al volver a un proyecto reciente. El navegador pide permiso para editar el archivo, normalmente una vez por sesión. Si el archivo cambió fuera del editor, pregunta antes de reemplazarlo. `Ctrl+Shift+S` (*Guardar como…*) guarda en otro archivo. En otros navegadores se descarga una copia, como antes.
+- **Buscar (`Ctrl+F`):** encuentra tablas, columnas, clases, figuras y participantes por nombre, y el texto de las tablas de datos, sin importar mayúsculas ni acentos. `Enter` o las flechas recorren los resultados y el lienzo se mueve a cada uno. `TABLA.COLUMNA` busca la columna de una tabla concreta.
+- **Organizar:** el botón abre una ventana con distintas formas de acomodar el diagrama, cada una con su miniatura. Al elegir una se ve en el lienzo; *Aplicar* la deja y *Cancelar* regresa todo a su lugar. No aplica a los diagramas de secuencia.
+- **Estilos:** 11 estilos listos en *Estilo del diagrama*, más las casillas *Redondeado*, *Bosquejo* (trazo a mano) y *Sombra*. Se pueden deshacer.
+- **Mis temas:** *+ Nuevo tema* crea un tema a partir del aspecto actual, con vista previa: colores, bordes y espacio de las tablas, figuras, conexiones, fondo y fuentes. Sirve en cualquier tipo de diagrama. Los temas se guardan en el navegador (localStorage) y cada diagrama lleva una copia del que usa, así que se ve igual en otro equipo. *Exportar* e *Importar…* los pasan a otro navegador en un `.json`.
+- **Panel derecho en tres pestañas:** al seleccionar una nota, tabla, figura, clase, participante o línea aparecen *Estilo* (colores listos, relleno, gradiente, borde, grosor, opacidad, sombra, copiar y pegar estilo, borrar formato), *Texto* (contenido, fuente, tamaño, negrita, cursiva, subrayado, alineación y espacio) y *Organizar* (orden, tamaño, posición, rotación, voltear, alinear, agrupar y bloquear). Muestra solo lo que aplica a cada elemento: gradiente, rotación y alineación del texto son de las figuras. Con varios seleccionados, los cambios se aplican a todos.
+- **Agrupar y bloquear:** los elementos agrupados se seleccionan y se mueven juntos. Uno bloqueado no se mueve, no cambia de tamaño y no se borra hasta desbloquearlo.
+- **Bordes y aspecto de cada tabla:** en la pestaña *Estilo* del panel derecho, para tablas ER y tablas de datos: líneas interiores, tipo y grosor de línea, borde exterior, esquinas, espacio, alineación del encabezado y colores. También se puede aplicar un tema a una sola tabla, usar su aspecto en todas, guardarlo como tema o quitarlo. Los estilos incluidos cambian los colores y respetan los bordes personalizados; un tema propio reemplaza todo.
+- **Exportar:** PNG, JPEG, WebP, SVG, PDF (una página, tamaño de papel y orientación a elegir), HTML, XML de draw.io (editable en diagrams.net) y JSON. Con vista previa, escala de 1× a 4×, fondo transparente y *solo la selección*. El SVG usa HTML incrustado: se ve bien en navegadores, pero puede no verse en Word o Inkscape; ahí conviene PNG.
+- **Texto de las notas:** barra con negrita (`Ctrl+B`), cursiva (`Ctrl+I`), subrayado (`Ctrl+U`), tachado, listas con viñetas o numeradas (`Tab` cambia el nivel), color de letra, resaltado y cinco tamaños, sobre la nota o en el panel. El formato se ve mientras escribes. `Enter` agrega otra línea; `Ctrl+Enter` o un clic fuera termina. Se puede pegar texto con formato de otros programas. La nota crece si el texto no cabe. El formato sale en las imágenes, PDF, HTML y draw.io.
+- **Pestañas:** varios diagramas abiertos a la vez, de cualquier tipo, en la barra de pestañas. Cada una conserva su contenido, zoom e historial de deshacer; *Nuevo…*, *Abrir…* y los proyectos recientes se abren en una pestaña propia. Se cambia con un clic o `Alt+1` … `Alt+9`, y se cierra con la ✕ o el botón central del ratón (lo editado sigue en Proyectos recientes). Se puede copiar y pegar de una a otra. Al volver a abrir el editor aparecen las mismas pestañas, sin el historial de deshacer.
+- **Proyectos recientes:** cada proyecto se guarda solo mientras trabajas, en el navegador (IndexedDB, más un borrador inmediato en localStorage). Se recuperan en *Archivo → Proyectos recientes…* aunque se cierre el navegador o se apague el equipo; un apagón puede perder los últimos segundos. Viven en ese navegador y ese equipo: si se borran los datos del navegador, se pierden. Para conservarlos o moverlos, guarda el `.json`.
+- **Desde imagen:** convierte la imagen de una tabla de datos o de un diagrama entidad-relación o de flujo (archivo, pegada, arrastrada o por URL; el tipo se reconoce solo) en un diagrama editable o un `.json`. En *Texto del resultado* se elige dejarlo como está o traducirlo a inglés o español. Dos caminos:
+  - *Automático:* usa la API de Claude con tu clave. La clave no se guarda; cada lectura se cobra en tu cuenta y la imagen se envía a Anthropic. Si el modelo declina la imagen, la API puede reintentar con otro modelo (`fallbacks`).
+  - *Con un chat de Claude:* copia las instrucciones, pégalas con la imagen en un chat y trae la respuesta. No necesita clave.
+
+### Tipos de diagrama
+
+**Nuevo…** pide el tipo de diagrama, con la opción de empezar con un ejemplo. La paleta de la izquierda muestra solo los elementos de ese tipo; Importar SQL y SQL Oracle solo aparecen en los diagramas ER.
+
+| Tipo | Elementos | Líneas |
+|---|---|---|
+| Entidad-relación | Tabla, nota | Relación con flecha o pata de gallo |
+| Diagrama de flujo | Inicio/fin, proceso, decisión, entrada/salida, documento, subproceso, base de datos, conector, nota | Flecha, línea, flecha punteada |
+| UML: clases | Clase, interfaz, enumeración (atributos y métodos, uno por línea), paquete, nota | Asociación, asociación dirigida, herencia, implementación, dependencia, agregación, composición, con multiplicidades en los extremos |
+| UML: casos de uso | Actor, caso de uso, sistema (límite), nota | Asociación, «include», «extend», generalización |
+| UML: actividad / estados | Inicio, fin, acción, decisión/unión, fork/join, estado, partición, nota | Flujo / transición (con guardas como etiqueta, p. ej. `[sí]`) |
+| UML: secuencia | Participante, actor, nota | Mensajes síncronos, asíncronos, de respuesta y de creación, y mensajes a sí mismo |
+| Tablas para documentos | Tabla de datos, nota | Flecha, línea |
+
+- **Figuras:** doble clic para escribir su texto (Enter guarda, Shift+Enter agrega una línea, Esc cancela). Se redimensionan arrastrando sus esquinas cuando están seleccionadas. Relleno, borde, color de texto, fuente y tamaño de letra en el panel derecho.
+- **Unir elementos:** arrastra desde uno de los puntos de un elemento y suéltalo sobre otro elemento (no hace falta atinar a su punto). Al mover un elemento, sus líneas se reconectan por los lados que se miran. El tipo de línea, los extremos, la etiqueta, el trazo (recto, en ángulo o curvo) y la línea punteada se cambian en el panel.
+- **Decisiones:** las dos primeras líneas que salen de una decisión se etiquetan solas como **Sí** y **No** (en actividad, `[sí]` y `[no]`). Se cambian con doble clic sobre la línea, o con los botones rápidos Sí / No del panel.
+- **Etiquetas de líneas:** doble clic sobre cualquier línea para escribir su etiqueta.
+- **Secuencia:** los participantes comparten la misma línea superior y solo se mueven a los lados. Cada mensaje nuevo se coloca debajo del anterior; su orden se cambia con Subir / Bajar, y las líneas de vida se alargan solas.
+
+### Tablas de datos
+
+Tablas sencillas de filas y columnas para documentos. Tienen su propio tipo de diagrama (*Tablas para documentos*) y también se pueden agregar a un diagrama ER. No forman parte del SQL.
+
+- **Importar:** *Archivo → Importar tabla de datos…*. Se pegan las celdas copiadas de Excel, Word, una página o una herramienta de SQL, o se abre un CSV. También lee Markdown y la salida de SQL*Plus. Los `.xlsx` no se abren directamente: copia las celdas o guárdalos como CSV. Máximo 500 filas y 40 columnas.
+- **Editar:** doble clic sobre la tabla. Se agregan, quitan y mueven filas y columnas (arrastrando ⠿, o con las flechas del teclado sobre él), y al pegar varias celdas se llenan desde la celda elegida.
+- **Traducir español ↔ inglés:** al importar o después, desde el editor. Usa el traductor integrado de Chrome y Edge, que trabaja en el equipo sin enviar el texto a ningún servicio; la primera vez descarga el idioma y, si Chrome falla mientras lo instala, se vuelve a intentar solo. Los códigos, números y nombres con guion bajo (`CODE_A1B`, `TIPO_PAGO`) no cambian. *Con Claude…* da las instrucciones para traducir en un chat, útil en otros navegadores. *Deshacer traducción* regresa al texto anterior.
+- **Aspecto:** título, colores del encabezado, filas alternadas, fuente y ancho máximo de columna. Con una columna de activos (`ACTIVE_FLG`, `ACTIVO`…), las filas inactivas salen atenuadas y en cursiva, y el valor activo en verde; se reconoce sola al importar.
+- **Copiar para Word:** copia la tabla con su formato, para pegarla como tabla editable. También se exporta a todos los formatos.
+
+### Diagramas ER
+
+- **Tablas:** arrastra "Tabla" desde el panel izquierdo (o haz clic). Edita nombre, columnas, tipo, PK, FK y nulos en el panel derecho.
+- **Encoger y expandir:** el botón − / + del encabezado reduce la tabla a su título sin perder sus relaciones; en la barra de iconos se hace con todas a la vez. Se guarda en el archivo.
+- **Relaciones:** pasa el ratón sobre una tabla y arrastra desde el punto de una columna hasta otra columna. Por defecto se dibujan con **pata de gallo** y líneas grises: `||` en el lado «uno», `|<` en «uno o muchos», `o<` en «cero o muchos» y `o|` en «cero o uno». En **Estilo del diagrama → Relaciones** puedes cambiar a una línea azul con flecha hacia la tabla referenciada (la que tiene la PK); al cambiar, el color de las líneas cambia solo si no lo habías personalizado. En el panel derecho eliges la cardinalidad de cada lado y una etiqueta. Con flechas, la cardinalidad se escribe en cada extremo (`1`, `0..1`, `1..N`, `0..N`); se puede ocultar con *Mostrar cardinalidad*. Si la cardinalidad contradice la dirección de la FK (por ejemplo, «muchos» en el lado de la PK) o los dos lados son «muchos», el panel lo avisa; **⇄ Invertir** la corrige.
+- **Importar SQL:** pega un script de Oracle (o abre un `.sql`) y se genera el diagrama ya acomodado. Lee `CREATE TABLE` (columnas, tipos, `NOT NULL`, PK, FK en línea o como constraint), `ALTER TABLE … ADD` y `MODIFY`, y `COMMENT ON TABLE/COLUMN`; ignora secuencias, índices, `SELECT`, `ALTER SESSION`, bloques PL/SQL, etc. Las tablas referenciadas que no están en el script se crean punteadas como **externas** (no se generan en el SQL). Puedes reemplazar el diagrama o agregar al actual. Con **Agregar al diagrama actual**, un script que solo tiene `ALTER TABLE` se aplica a las tablas que ya están dibujadas: los campos nuevos quedan marcados en verde. Si la tabla no está en el diagrama, se dibuja como externa con solo las columnas que menciona el script.
+- **Líneas que no se enciman:** cuando varias relaciones cruzan el mismo espacio entre tablas, cada una baja por su propio carril vertical (separados 14 px), en el orden que produce menos cruces. Se recalcula al mover las tablas.
+- **Resaltado:** al pasar el ratón sobre una tabla (o seleccionarla) sus relaciones se pintan en azul y más gruesas, y las demás se atenúan; lo mismo al pasar sobre una línea. Así se ve de qué tabla a qué tabla va cada relación. No afecta a las imágenes exportadas.
+- **Restricciones:** el diagrama guarda el `DEFAULT` de cada columna, el nombre de la PK, los `UNIQUE` y `CHECK` de cada tabla, y en cada relación el nombre de la FK y su `ON DELETE` (CASCADE / SET NULL). Todo se lee al importar, se edita en el panel derecho y se escribe igual al generar el SQL. Las FK compuestas se guardan como varias líneas unidas y se generan como una sola constraint. Los nombres vacíos se generan automáticamente (`PK_`, `UK_`, `CK_`, `FK_`).
+- **Al mover tablas:** al mover una tabla, las líneas se conectan solas por los lados que se miran.
+- **Comentarios:** cada tabla y columna puede tener comentario; se ve al pasar el ratón y se genera como `COMMENT ON` en el SQL.
+- **Cambios en columnas:** cada columna tiene un estado (Normal / Nuevo / Por eliminar) en el panel derecho. Los campos nuevos se resaltan en verde y los que se van a eliminar en rojo, también en las imágenes exportadas. En el SQL se marcan con `-- NUEVO` / `-- POR ELIMINAR` y al final se agregan, comentados, los `ALTER TABLE ... ADD` / `DROP COLUMN` correspondientes.
+- **Aspecto de las tablas:** encabezado azul oscuro, filas alternas, insignias **PK** (naranja) y **FK** (azul; el nombre de la columna FK va en azul y cursiva) y el tipo de dato a la derecha. Cada tabla puede tener un **pie de tabla** opcional (por ejemplo `+ campos de auditoría`), que no se genera en el SQL. Las tablas externas tienen encabezado claro con borde azul.
+- **Leyenda:** debajo del diagrama aparece una leyenda con los colores que se usan (campo nuevo, campo por eliminar, tabla externa); también sale en las imágenes exportadas. Se oculta con *Mostrar leyenda de colores*.
+- **Estilo:** fuente y tamaño del diagrama, fuente propia por tabla, color de encabezado por tabla o para todas a la vez (**Aplicar a todas**), color de líneas y fondo, cuadrícula. Los diagramas guardados antes conservan sus colores de encabezado y de líneas.
+- **Archivos:** Guardar/Abrir en `.json` (el archivo guarda el tipo de diagrama; los `.json` anteriores se abren como ER). Además hay guardado automático en el navegador.
+- **SQL Oracle:** el botón "SQL Oracle" genera el script `CREATE TABLE` (con `NOT NULL` y `PRIMARY KEY`) más las llaves foráneas con `ALTER TABLE` al final. Opcionalmente agrega un esquema y bloques `DROP TABLE` que ignoran ORA-00942. Se puede copiar o descargar como `.sql`.
+  - Qué tabla es la padre en cada relación: la que **no** tiene la columna marcada como FK; si no hay marcas FK, la de la columna PK; si tampoco, el lado "uno" de la cardinalidad.
+  - Avisa de relaciones muchos a muchos (requieren tabla intermedia), tipos distintos entre FK y PK, tablas sin PK, nombres repetidos, palabras reservadas, etc.
+- **Atajos:** `Supr`/`Retroceso` borra la selección, `Shift` + arrastrar selecciona varios elementos, la rueda del ratón hace zoom. `Ctrl+S` guarda, `Ctrl+Shift+S` guarda como, `Ctrl+O` abre, `Ctrl+F` busca, `Ctrl+D` duplica, `Ctrl+A` selecciona todo y `Ctrl+Shift+H` ajusta la vista. La lista completa está en **Ayuda → Atajos de teclado**.
+- **Deshacer y copiar:** `Ctrl+Z` deshace y `Ctrl+Y` (o `Ctrl+Shift+Z`) rehace, también con los botones de la barra de iconos o el menú **Editar** (hasta 100 pasos; se borran al abrir o crear otro diagrama). `Ctrl+C`, `Ctrl+X` y `Ctrl+V` copian, cortan y pegan los elementos seleccionados con las líneas entre ellos, en cualquier tipo de diagrama. Dentro de un campo de texto estos atajos actúan sobre el texto.
+
+## Estructura
+
+| Archivo | Qué hace |
+|---|---|
+| `src/App.tsx` | Editor: lienzo, barra de herramientas, arrastrar y soltar, conexiones, exportación |
+| `src/diagramKinds.ts` | Tipos de diagrama, paleta de cada uno, tamaños y colores de las figuras, tipos de línea |
+| `src/NewDiagramDialog.tsx` | Ventana para elegir el tipo de diagrama nuevo |
+| `src/TableNode.tsx` | Cómo se dibuja una tabla |
+| `src/ShapeNode.tsx` | Figuras de flujo y UML (SVG), edición de texto con doble clic |
+| `src/ClassNode.tsx` | Clase UML |
+| `src/DataTableNode.tsx`, `src/DataTableDialog.tsx` | Tabla de datos y su editor |
+| `src/dataTable.ts` | Lectura de tablas pegadas y copia para Word |
+| `src/translate.ts` | Traducción español ↔ inglés de las tablas de datos |
+| `src/LifelineNode.tsx` | Participante de un diagrama de secuencia |
+| `src/RelationEdge.tsx` | Línea de relación con símbolos de cardinalidad |
+| `src/LinkEdge.tsx` | Líneas de flujo y UML con flechas, triángulos y rombos |
+| `src/MessageEdge.tsx` | Mensaje de un diagrama de secuencia |
+| `src/Sidebar.tsx` | Paleta de elementos y estilo global |
+| `src/PropertiesPanel.tsx` | Edición de la tabla o relación seleccionada |
+| `src/ElementPanel.tsx` | Edición de figuras, clases, participantes, líneas y mensajes |
+| `src/Inspector.tsx`, `src/format.ts` | Pestañas Estilo, Texto y Organizar del panel derecho, y el formato común de los elementos |
+| `src/samples.ts` | Ejemplos de cada tipo de diagrama |
+| `src/history.ts` | Historial para deshacer y rehacer |
+| `src/Legend.tsx` | Leyenda de colores del diagrama ER |
+| `src/lanes.ts` | Carriles para que las relaciones paralelas no se encimen |
+| `src/TopBar.tsx` | Barra superior: menús, iconos y aviso de cambios sin guardar |
+| `src/ShortcutsDialog.tsx` | Ventana de atajos de teclado |
+| `src/sqlImport.ts` | Lector de scripts Oracle → tablas y relaciones |
+| `src/ImportDialog.tsx` | Ventana de importar SQL |
+| `src/layout.ts` | Acomodo automático y lados de las líneas (todos los tipos) |
+| `src/ddl.ts` | Generador del script SQL de Oracle |
+| `src/DdlDialog.tsx` | Ventana para ver, copiar y descargar el SQL |
+| `src/io.ts` | Guardar/abrir JSON (valida lo que se abre) y borrador automático |
+| `src/fileLinks.ts` | Guardar en el mismo archivo y recordar cuál es el de cada proyecto |
+| `src/search.ts`, `src/SearchBox.tsx` | Búsqueda de tablas, columnas y figuras |
+| `src/projects.ts` | Proyectos recientes en IndexedDB |
+| `src/noteText.ts`, `src/noteDom.ts`, `src/NoteEditor.tsx` | Texto con formato de las notas: datos, lectura del editor y editor con su barra |
+| `src/tabs.ts`, `src/TabBar.tsx` | Pestañas de los diagramas abiertos |
+| `src/RecentDialog.tsx` | Ventana de proyectos recientes |
+| `src/themes.ts` | Estilos incluidos y aplicación de temas |
+| `src/tableLook.ts` | Bordes, espacio y colores de las tablas |
+| `src/themeStore.ts` | Temas propios: guardar, exportar e importar |
+| `src/ThemeDialog.tsx`, `src/TableLookSection.tsx` | Editor de temas y panel de bordes |
+| `src/sketch.tsx` | Trazo a mano del modo Bosquejo |
+| `src/arrange.ts` | Formas de organizar el diagrama |
+| `src/OrganizeDialog.tsx` | Ventana de organizar |
+| `src/MiniDiagram.tsx` | Miniatura de un diagrama |
+| `src/render.ts` | Convierte el lienzo en SVG o imagen |
+| `src/pdf.ts` | Genera el PDF |
+| `src/drawio.ts` | Genera el XML de draw.io |
+| `src/ExportDialog.tsx` | Ventana de exportar |
+| `src/imageImport.ts` | Lectura de una imagen con la API de Claude |
+| `src/ImageDialog.tsx` | Ventana de convertir imagen |
+| `src/ErrorBoundary.tsx` | Pantalla de recuperación si algo falla |
+| `src/useRowOffsets.ts`, `src/useEscape.ts` | Utilidades de React |
+| `src/editor.test.ts`, `src/dataTable.test.ts`, `src/themes.test.ts`, `src/tabs.test.ts`, `src/noteText.test.ts` | Pruebas automáticas |
+| `src/types.ts` | Tipos y valores por defecto |
