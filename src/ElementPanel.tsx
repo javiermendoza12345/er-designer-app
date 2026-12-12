@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { ArrangeTab, ColorField, CommonStyle, Inspector, LineStyle, ShapeStyle, Swatches, TextFormat, type FormatTools } from './Inspector';
 import NoteEditor from './NoteEditor';
 import { DEFAULT_CELL_WIDTH } from './dataTable';
-import { CONTAINER_SHAPES, KIND_HINTS, LABEL_OUTSIDE, LINK_PRESETS } from './diagramKinds';
+import { C4_SHAPES, CONTAINER_SHAPES, KIND_HINTS, LABEL_OUTSIDE, LINK_PRESETS, YES_NO } from './diagramKinds';
+import { SCALE_LABELS } from './gantt';
 import {
   MARKER_LABELS,
   MESSAGE_LABELS,
@@ -14,6 +15,9 @@ import {
   type DataTableData,
   type DataTableNode,
   type DiagramKind,
+  type GanttData,
+  type GanttNode,
+  type GanttScale,
   type LifelineData,
   type LifelineNode,
   type LinkData,
@@ -29,16 +33,19 @@ import {
 
 type Props = {
   kind: DiagramKind;
-  node?: ShapeNode | ClassNode | LifelineNode | DataTableNode;
+  node?: ShapeNode | ClassNode | LifelineNode | DataTableNode | GanttNode;
   edge?: LinkEdge | MessageEdge;
   names: Record<string, string>;
-  onNodeChange: (id: string, patch: Partial<ShapeData & ClassData & LifelineData & DataTableData>) => void;
+  onNodeChange: (id: string, patch: Partial<ShapeData & ClassData & LifelineData & DataTableData & GanttData>) => void;
   onLinkChange: (id: string, patch: Partial<LinkData>) => void;
   onMessageChange: (id: string, patch: Partial<MessageData>) => void;
   onMessageMove: (id: string, delta: -1 | 1) => void;
   onMessageReverse: (id: string) => void;
   onSelfMessage: (lifelineId: string) => void;
   onEditTable: (node: DataTableNode) => void;
+  onEditPlan: (node: GanttNode) => void;
+  /** Adds a topic to a mind map, under the selected one or beside it. */
+  onAddTopic: (how: 'child' | 'sibling') => void;
   onCopyTable: (data: DataTableData) => Promise<void>;
   onDelete: () => void;
   lookTools: LookTools;
@@ -55,6 +62,7 @@ export default function ElementPanel(props: Props) {
   else if (node?.type === 'umlClass') content = <ClassProperties {...props} node={node} />;
   else if (node?.type === 'lifeline') content = <LifelineProperties {...props} node={node} />;
   else if (node?.type === 'dataTable') content = <DataTableProperties key={node.id} {...props} node={node} />;
+  else if (node?.type === 'gantt') content = <GanttProperties {...props} node={node} />;
   else if (edge?.type === 'link') content = <LinkProperties {...props} edge={edge} />;
   else if (edge?.type === 'message') content = <MessageProperties {...props} edge={edge} />;
   else
@@ -155,7 +163,71 @@ function DataTableProperties({ node, onNodeChange, onEditTable, onCopyTable, loo
   );
 }
 
-function ShapeProperties({ node, onNodeChange, tools }: Props & { node: ShapeNode }) {
+function GanttProperties({ node, onNodeChange, onEditPlan, tools }: Props & { node: GanttNode }) {
+  const { data } = node;
+  const set = (patch: Partial<GanttData>) => onNodeChange(node.id, patch);
+  const several = tools.selected.length > 1;
+  return (
+    <Inspector
+      title={titleOf(tools, 'Plan de trabajo')}
+      tab={tools.tab}
+      onTab={tools.onTab}
+      style={
+        <>
+          <Swatches header onPick={(patch) => tools.onStyle({ ...patch, barColor: patch.headerColor === '#ffffff' ? '#475569' : patch.headerColor })} />
+          <div className="row">
+            <ColorField label="Encabezado" value={data.headerColor} onChange={(headerColor) => tools.onStyle({ headerColor })} />
+            <ColorField label="Texto del encabezado" value={data.headerTextColor} onChange={(headerTextColor) => tools.onStyle({ headerTextColor })} />
+          </div>
+          <ColorField label="Barras" value={data.barColor} onChange={(barColor) => tools.onStyle({ barColor })} />
+          {!several && (
+            <>
+              <label>
+                Escala
+                <select value={data.scale} onChange={(e) => set({ scale: e.target.value as GanttScale })}>
+                  {(Object.entries(SCALE_LABELS) as [GanttScale, string][]).map(([scale, label]) => (
+                    <option key={scale} value={scale}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={data.showToday !== false} onChange={(e) => set({ showToday: e.target.checked })} />
+                Línea en la fecha de hoy
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={data.weekends !== false} onChange={(e) => set({ weekends: e.target.checked })} />
+                Sombrear los fines de semana
+              </label>
+            </>
+          )}
+          <CommonStyle tools={tools} format={data.format} />
+        </>
+      }
+      text={
+        <>
+          {!several && (
+            <>
+              <label>
+                Título (opcional)
+                <input type="text" value={data.title} onChange={(e) => set({ title: e.target.value })} />
+              </label>
+              <button className="primary" onClick={() => onEditPlan(node)}>
+                Editar tareas y fechas…
+              </button>
+              <p className="hint">También puedes hacer doble clic sobre el plan, o arrastrar sus barras.</p>
+            </>
+          )}
+          <TextFormat tools={tools} data={data} />
+        </>
+      }
+      arrange={<ArrangeTab node={node} tools={tools} deleteText="Eliminar plan" />}
+    />
+  );
+}
+
+function ShapeProperties({ node, onNodeChange, onAddTopic, tools }: Props & { node: ShapeNode }) {
   const { data } = node;
   const { shape } = data;
   const set = (patch: Partial<ShapeData>) => onNodeChange(node.id, patch);
@@ -163,7 +235,7 @@ function ShapeProperties({ node, onNodeChange, tools }: Props & { node: ShapeNod
   const isNote = shape === 'note';
   const several = tools.selected.length > 1;
   // Where the text of each figure goes unless it is changed.
-  const align = outside || shape === 'actor' || CONTAINER_SHAPES.has(shape) || shape === 'state' ? undefined : { h: isNote ? ('left' as const) : ('center' as const), v: isNote || shape === 'package' ? ('top' as const) : ('middle' as const) };
+  const align = outside || shape === 'actor' || C4_SHAPES.has(shape) || CONTAINER_SHAPES.has(shape) || shape === 'state' ? undefined : { h: isNote ? ('left' as const) : ('center' as const), v: isNote || shape === 'package' ? ('top' as const) : ('middle' as const) };
 
   return (
     <Inspector
@@ -179,7 +251,7 @@ function ShapeProperties({ node, onNodeChange, tools }: Props & { node: ShapeNod
           {shape === 'bar' ? (
             <ColorField label="Color" value={data.fill} onChange={(color) => tools.onStyle({ fill: color, stroke: color })} />
           ) : (
-            <ShapeStyle tools={tools} data={data} fill={!CONTAINER_SHAPES.has(shape)} />
+            <ShapeStyle tools={tools} data={data} fill={!CONTAINER_SHAPES.has(shape) || shape === 'lane'} />
           )}
           <CommonStyle tools={tools} format={data.format} />
         </>
@@ -192,11 +264,21 @@ function ShapeProperties({ node, onNodeChange, tools }: Props & { node: ShapeNod
                 <NoteEditor key={node.id} data={data} size={14} onChange={set} />
               ) : (
                 <label>
-                  {CONTAINER_SHAPES.has(shape) ? 'Título' : shape === 'state' ? 'Texto (1.ª línea = nombre del estado)' : outside ? 'Etiqueta (debajo)' : 'Texto'}
+                  {CONTAINER_SHAPES.has(shape) ? 'Título' : shape === 'state' ? 'Texto (1.ª línea = nombre del estado)' : C4_SHAPES.has(shape) ? 'Texto (nombre, [tipo] y descripción)' : outside ? 'Etiqueta' : 'Texto'}
                   <textarea rows={3} value={data.label} onChange={(e) => set({ label: e.target.value })} />
                 </label>
               )}
               <p className="hint">También puedes hacer doble clic sobre la figura para escribir.</p>
+              {(shape === 'topic' || shape === 'mindroot') && (
+                <div className="button-grid">
+                  <button title="Tab" onClick={() => onAddTopic('child')}>
+                    + Subtema
+                  </button>
+                  <button title="Enter" disabled={shape === 'mindroot'} onClick={() => onAddTopic('sibling')}>
+                    + Tema al lado
+                  </button>
+                </div>
+              )}
             </>
           )}
           <TextFormat tools={tools} data={data} align={align} />
@@ -424,10 +506,10 @@ function LinkProperties({ kind, edge, names, onLinkChange, onDelete, tools, edge
             Etiqueta
             <input value={data.label} placeholder="(opcional)" onChange={(e) => set({ label: e.target.value })} />
           </label>
-          {(kind === 'flow' || kind === 'activity') && (
+          {YES_NO[kind] && (
             <div className="row quick-labels">
               <span className="hint">Rápido:</span>
-              {(kind === 'flow' ? ['Sí', 'No'] : ['[sí]', '[no]']).map((text) => (
+              {YES_NO[kind].map((text) => (
                 <button key={text} className={data.label === text ? 'active' : ''} onClick={() => set({ label: text })}>
                   {text}
                 </button>

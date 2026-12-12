@@ -1,6 +1,7 @@
 import { dataTableLayout, flagOf } from './dataTable';
 import { columnIdFromHandle } from './ddl';
-import { CONTAINER_SHAPES, SERVER_DEPTH, lifelineHeaderHeight } from './diagramKinds';
+import { C4_SHAPES, CONTAINER_SHAPES, LANE_HEAD, SERVER_DEPTH, lifelineHeaderHeight } from './diagramKinds';
+import { ganttLayout } from './gantt';
 import { tableSize } from './layout';
 import { isFormatted, labelHtml, noteBlocks } from './noteText';
 import { tablePaint, type TablePaint } from './tableLook';
@@ -43,6 +44,19 @@ function noteLabel(data: ShapeData, fontSize: number): string {
 
 const ER_ARROWS: Record<Cardinality, string> = { one: 'ERmandOne', 'zero-one': 'ERzeroToOne', many: 'ERoneToMany', 'zero-many': 'ERzeroToMany' };
 
+const EVENT = 'shape=mxgraph.bpmn.event;perimeter=ellipsePerimeter;outlineConnect=0;verticalLabelPosition=bottom;verticalAlign=top;labelWidth=150;';
+const GATEWAY = 'shape=mxgraph.bpmn.shape;perimeter=rhombusPerimeter;outlineConnect=0;verticalLabelPosition=top;verticalAlign=bottom;background=gateway;outline=none;';
+
+/** Name in bold, [type] in small letters and the description, as on the canvas. */
+function c4Label(text: string): string {
+  const [name, ...rest] = text.split(/\r?\n/);
+  const lines = rest.map((line, i) => {
+    const type = i === 0 && /^\s*\[.*\]\s*$/.test(line);
+    return `<div style="font-size:${type ? '0.8em' : '0.9em'}">${escapeXml(line) || '&nbsp;'}</div>`;
+  });
+  return escapeXml(`<b>${escapeXml(name)}</b>${lines.join('')}`);
+}
+
 const SHAPE_STYLES: Record<ShapeKind, string> = {
   process: 'rounded=0;',
   decision: 'rhombus;',
@@ -69,6 +83,22 @@ const SHAPE_STYLES: Record<ShapeKind, string> = {
   external: 'shape=ext;double=1;margin=4;',
   zone: 'rounded=1;absoluteArcSize=1;arcSize=16;align=left;verticalAlign=top;spacingLeft=8;spacingTop=4;container=0;',
   server: `shape=cube;size=${SERVER_DEPTH};align=left;verticalAlign=top;spacingLeft=${SERVER_DEPTH + 6};spacingTop=${SERVER_DEPTH + 2};container=0;`,
+  lane: `swimlane;horizontal=0;startSize=${LANE_HEAD};collapsible=0;container=0;`,
+  composite: 'swimlane;startSize=30;rounded=1;absoluteArcSize=1;arcSize=24;collapsible=0;container=0;',
+  startEvent: `${EVENT}outline=standard;symbol=general;`,
+  messageEvent: `${EVENT}outline=throwing;symbol=message;`,
+  timerEvent: `${EVENT}outline=throwing;symbol=timer;`,
+  endEvent: `${EVENT}outline=end;symbol=general;`,
+  gateway: `${GATEWAY}symbol=exclusiveGw;`,
+  parallel: `${GATEWAY}symbol=parallelGw;`,
+  c4person: 'shape=mxgraph.c4.person2;spacingTop=34;',
+  c4system: 'rounded=1;absoluteArcSize=1;arcSize=10;',
+  c4external: 'rounded=1;absoluteArcSize=1;arcSize=10;',
+  c4container: 'rounded=1;absoluteArcSize=1;arcSize=10;',
+  c4store: 'shape=cylinder3;boundedLbl=1;backgroundOutline=1;size=12;',
+  c4component: 'rounded=1;absoluteArcSize=1;arcSize=10;',
+  mindroot: 'rounded=1;arcSize=50;fontStyle=1;',
+  topic: 'rounded=1;absoluteArcSize=1;arcSize=24;',
 };
 
 const MARKERS: Record<MarkerKind, [arrow: string, fill: number, size: number]> = {
@@ -229,6 +259,54 @@ export function toDrawio(file: DiagramFile): string {
         });
         break;
       }
+      case 'gantt': {
+        const { data } = n;
+        const size = data.fontSize ?? style.fontSize;
+        const plan = ganttLayout(data, size, null);
+        const letter = font(data.fontFamily, data.fontSize);
+        // Everything in one group, so the plan moves as a single element.
+        vertex(id, '', `group;${common}`, geometry(x, y, plan.width, plan.height));
+        let count = 0;
+        const part = (value: string, css: string, box: [number, number, number, number], own = `${n.id}/${++count}`) =>
+          vertex(idOf(own), htmlLabel(value), `html=1;whiteSpace=nowrap;connectable=0;${css}${letter}`, geometry(...box), id);
+        const body = plan.title + plan.header;
+        const line = theme.line ?? theme.border;
+        const bar = plan.row * 0.6;
+        const text = `text;strokeColor=none;fillColor=none;verticalAlign=middle;`;
+        if (data.title) part(data.title, `${text}align=left;fontStyle=1;fontColor=${theme.onCanvas};`, [0, 0, plan.width, plan.title]);
+        part('', `fillColor=${theme.body};strokeColor=${theme.border};`, [0, plan.title, plan.width, plan.height - plan.title]);
+        for (const w of plan.weekends) part('', `fillColor=${theme.bodyText};strokeColor=none;opacity=7;`, [w.x, body, w.width, plan.height - body]);
+        part('', `fillColor=${data.headerColor};strokeColor=none;`, [0, plan.title, plan.width, plan.header]);
+        part('Tarea', `${text}align=left;spacingLeft=8;fontStyle=1;fontColor=${data.headerTextColor};`, [0, plan.title, plan.names, plan.header]);
+        for (const m of plan.months) part(m.label, `${text}align=center;fontStyle=1;fontColor=${data.headerTextColor};`, [m.x, plan.title, m.width, plan.header / 2]);
+        for (const t of plan.ticks) {
+          part(t.label, `${text}align=center;fontColor=${data.headerTextColor};`, [t.x, plan.title + plan.header / 2, t.width, plan.header / 2]);
+          part('', `shape=line;direction=south;strokeColor=${line};opacity=45;`, [t.x - 1, body, 2, plan.height - body]);
+        }
+        for (const r of plan.rows) {
+          const phase = r.task.kind === 'phase';
+          const top = r.y + (plan.row - bar) / 2;
+          part('', `shape=line;strokeColor=${line};opacity=70;`, [0, r.y + plan.row - 1, plan.width, 2]);
+          part(r.name, `${text}align=left;fontStyle=${phase ? 1 : r.task.kind === 'milestone' ? 2 : 0};fontColor=${theme.bodyText};`, [8 + (phase ? 0 : plan.indent), r.y, plan.names - 8, plan.row]);
+          const own = `${n.id}/bar/${r.task.id}`;
+          if (r.task.kind === 'milestone') part('', `rhombus;fillColor=${data.barColor};strokeColor=${data.barColor};`, [r.x - bar / 2, top, bar, bar], own);
+          else if (phase) part('', `fillColor=${theme.bodyText};strokeColor=none;`, [r.x, top + 1, r.width, bar * 0.45], own);
+          else {
+            part('', `rounded=1;arcSize=20;fillColor=${data.barColor};fillOpacity=30;strokeColor=${data.barColor};`, [r.x, top, r.width, bar], own);
+            if (r.progress) part('', `rounded=1;arcSize=20;fillColor=${data.barColor};strokeColor=none;`, [r.x, top, (r.width * r.progress) / 100, bar]);
+          }
+          if (r.progress && r.task.kind !== 'milestone') part(`${r.progress} %`, `${text}align=left;fontColor=${theme.bodyText};`, [r.textX - 2, r.y, 44, plan.row]);
+        }
+        for (const a of plan.arrows) {
+          const point = ([px, py]: [number, number], as = '') => `<mxPoint x="${Math.round(px)}" y="${Math.round(py)}"${as && ` as="${as}"`}/>`;
+          cells.push(
+            `<mxCell id="${idOf(`${n.id}/arrow/${a.id}`)}" value="" style="rounded=0;endArrow=block;endFill=1;endSize=4;opacity=75;strokeColor=${theme.bodyText};" edge="1" parent="${id}">` +
+              `<mxGeometry relative="1" as="geometry">${point(a.points[0], 'sourcePoint')}${point(a.points[a.points.length - 1], 'targetPoint')}` +
+              `<Array as="points">${a.points.slice(1, -1).map((p) => point(p)).join('')}</Array></mxGeometry></mxCell>`,
+          );
+        }
+        break;
+      }
       case 'umlClass': {
         const { data } = n;
         const heightOf = (text: string) => Math.max(1, text.split('\n').filter((l) => l.trim()).length) * 18 + 8;
@@ -274,9 +352,9 @@ export function toDrawio(file: DiagramFile): string {
         const below = data.shape === 'actor' && data.label ? (data.fontSize || style.fontSize) * 1.8 : 0;
         vertex(
           id,
-          data.shape === 'note' ? noteLabel(data, data.fontSize || style.fontSize) : htmlLabel(data.label),
-          `${SHAPE_STYLES[data.shape] ?? ''}whiteSpace=wrap;html=1;${look}${common}fillColor=${CONTAINER_SHAPES.has(data.shape) || format?.noFill ? 'none' : data.fill};` +
-            `strokeColor=${format?.noStroke ? 'none' : data.stroke};${shapeExtras(format)}${letters(format, ['package', 'zone', 'server'].includes(data.shape))}fontColor=${data.textColor};${font(data.fontFamily, data.fontSize)}`,
+          data.shape === 'note' ? noteLabel(data, data.fontSize || style.fontSize) : C4_SHAPES.has(data.shape) ? c4Label(data.label) : htmlLabel(data.label),
+          `${SHAPE_STYLES[data.shape] ?? ''}whiteSpace=wrap;html=1;${look}${common}fillColor=${(CONTAINER_SHAPES.has(data.shape) && data.shape !== 'lane') || format?.noFill ? 'none' : data.fill};${data.shape === 'lane' || data.shape === 'composite' ? 'swimlaneFillColor=none;' : ''}` +
+            `strokeColor=${format?.noStroke ? 'none' : data.stroke};${shapeExtras(format)}${letters(format, ['package', 'zone', 'server', 'lane', 'composite', 'mindroot'].includes(data.shape))}fontColor=${data.textColor};${font(data.fontFamily, data.fontSize)}`,
           geometry(x, y, size.width, Math.max(20, size.height - below)),
         );
         break;

@@ -119,6 +119,7 @@ const COLORS: Record<string, readonly string[]> = {
   table: ['headerColor', 'headerTextColor', 'look'],
   dataTable: ['headerColor', 'headerTextColor', 'look'],
   umlClass: ['headerColor', 'headerTextColor'],
+  gantt: ['headerColor', 'headerTextColor', 'barColor'],
 };
 
 export type CopiedStyle = { colors: Record<string, unknown>; fontFamily: string; fontSize?: number; format: Format };

@@ -3,10 +3,14 @@ import { Handle, NodeResizer, Position, useReactFlow, useUpdateNodeInternals, us
 import { dashOf, labelStyle, rotatedSide } from './format';
 import { LookContext, seedOf, sketchify } from './sketch';
 import NoteEditor, { NoteText } from './NoteEditor';
-import { CONTAINER_SHAPES, LABEL_OUTSIDE, SERVER_DEPTH, SHAPE_DEFAULTS } from './diagramKinds';
-import type { ShapeData, ShapeKind, ShapeNode } from './types';
+import { C4_SHAPES, CONTAINER_SHAPES, LABEL_ABOVE, LABEL_OUTSIDE, LANE_HEAD, SERVER_DEPTH, SHAPE_DEFAULTS } from './diagramKinds';
+import { laneOwners, stackLanes } from './swimlanes';
+import type { AppNode, ShapeData, ShapeKind, ShapeNode } from './types';
 
 type GraphicProps = { shape: ShapeKind; w: number; h: number; fill: string; stroke: string; rounded?: boolean; strokeWidth?: number; dash?: string };
+
+/** Shapes that open for writing as soon as they are drawn. */
+export const editOnMount = new Set<string>();
 
 /** SVG drawing of a shape at size w × h. Also used for the palette previews. */
 export function ShapeGraphic({ shape, w, h, fill, stroke, rounded, strokeWidth: SW = 1.5, dash }: GraphicProps) {
@@ -173,6 +177,82 @@ export function ShapeGraphic({ shape, w, h, fill, stroke, rounded, strokeWidth: 
         </>
       );
     }
+    case 'lane':
+      return (
+        <>
+          <rect {...p} fill="none" x={i} y={i} width={w - SW} height={h - SW} />
+          <rect {...p} x={i} y={i} width={Math.min(LANE_HEAD, w * 0.2)} height={h - SW} />
+        </>
+      );
+    case 'composite':
+      return (
+        <>
+          <rect {...p} fill="none" x={i} y={i} width={w - SW} height={h - SW} rx={12} />
+          <path {...p} fill="none" d={`M ${i} ${Math.min(30, h * 0.3)} H ${w - i}`} />
+        </>
+      );
+    case 'startEvent':
+      return <ellipse {...p} cx={w / 2} cy={h / 2} rx={w / 2 - i} ry={h / 2 - i} />;
+    case 'endEvent': {
+      const thick = SW * 2.4;
+      return <ellipse {...p} strokeWidth={thick} cx={w / 2} cy={h / 2} rx={(w - thick) / 2} ry={(h - thick) / 2} />;
+    }
+    case 'messageEvent':
+    case 'timerEvent': {
+      const [cx, cy] = [w / 2, h / 2];
+      const r = Math.min(w, h) / 2;
+      const thin = { ...p, strokeWidth: Math.min(SW, 1.5), strokeDasharray: undefined };
+      return (
+        <>
+          <ellipse {...p} cx={cx} cy={cy} rx={cx - i} ry={cy - i} />
+          <ellipse {...thin} fill="none" cx={cx} cy={cy} rx={Math.max(1, cx - 4)} ry={Math.max(1, cy - 4)} />
+          {shape === 'messageEvent' ? (
+            <path {...thin} fill="none" d={`M ${cx - r * 0.45} ${cy - r * 0.3} H ${cx + r * 0.45} V ${cy + r * 0.3} H ${cx - r * 0.45} Z L ${cx} ${cy + r * 0.06} L ${cx + r * 0.45} ${cy - r * 0.3}`} />
+          ) : (
+            <path {...thin} fill="none" d={`M ${cx} ${cy - r * 0.48} V ${cy} L ${cx + r * 0.32} ${cy + r * 0.18}`} />
+          )}
+        </>
+      );
+    }
+    case 'gateway':
+    case 'parallel': {
+      const [cx, cy] = [w / 2, h / 2];
+      const a = Math.min(w, h) * (shape === 'gateway' ? 0.15 : 0.23);
+      const sign = shape === 'gateway' ? `M ${cx - a} ${cy - a} L ${cx + a} ${cy + a} M ${cx + a} ${cy - a} L ${cx - a} ${cy + a}` : `M ${cx} ${cy - a} V ${cy + a} M ${cx - a} ${cy} H ${cx + a}`;
+      return (
+        <>
+          <polygon {...p} points={`${cx},${i} ${w - i},${cy} ${cx},${h - i} ${i},${cy}`} />
+          <path {...p} fill="none" strokeWidth={SW * 1.8} strokeDasharray={undefined} d={sign} />
+        </>
+      );
+    }
+    case 'c4person': {
+      const r = Math.min(h * 0.19, w * 0.22);
+      return (
+        <>
+          <rect {...p} x={i} y={r * 1.65} width={w - SW} height={Math.max(1, h - r * 1.65 - i)} rx={Math.min(22, h * 0.16)} />
+          <ellipse {...p} cx={w / 2} cy={r + i} rx={r} ry={r} />
+        </>
+      );
+    }
+    case 'c4store': {
+      const ry = Math.min(h * 0.12, 14);
+      return (
+        <>
+          <path {...p} d={`M ${i} ${ry} V ${h - ry} A ${w / 2 - i} ${ry - i} 0 0 0 ${w - i} ${h - ry} V ${ry}`} />
+          <ellipse {...p} cx={w / 2} cy={ry} rx={w / 2 - i} ry={ry - i} />
+        </>
+      );
+    }
+    case 'c4system':
+    case 'c4external':
+    case 'c4container':
+    case 'c4component':
+      return <rect {...p} x={i} y={i} width={w - SW} height={h - SW} rx={rounded ? 12 : 5} />;
+    case 'mindroot':
+      return <rect {...p} x={i} y={i} width={w - SW} height={h - SW} rx={(h - SW) / 2} />;
+    case 'topic':
+      return <rect {...p} x={i} y={i} width={w - SW} height={h - SW} rx={Math.min(12, h / 2)} />;
     case 'bar':
       return <rect fill={fill} x={0} y={0} width={w} height={h} rx={2} />;
     case 'process':
@@ -222,6 +302,16 @@ function labelBox(shape: ShapeKind, w: number, h: number): CSSProperties {
       return { inset: '0 8px auto', height: 30, justifyContent: 'flex-start', textAlign: 'left', fontWeight: 700 };
     case 'server':
       return { inset: `${SERVER_DEPTH}px 8px auto ${SERVER_DEPTH + 8}px`, height: 28, justifyContent: 'flex-start', textAlign: 'left', fontWeight: 700 };
+    case 'lane':
+      return { inset: '0 auto 0 0', width: LANE_HEAD, padding: '4px 0', writingMode: 'vertical-rl', transform: 'rotate(180deg)', fontWeight: 700 };
+    case 'composite':
+      return { inset: '0 8px auto', height: 30, justifyContent: 'center', fontWeight: 700 };
+    case 'c4person':
+      return { inset: `${Math.min(h * 0.19, w * 0.22) * 2 + 4}px 10px 6px` };
+    case 'c4store':
+      return { inset: `${Math.min(h * 0.12, 14) * 2}px 10px 6px` };
+    case 'mindroot':
+      return { inset: `4px ${Math.min(h * 0.35, 24)}px`, fontSize: '1.15em', fontWeight: 700 };
     default:
       return { inset: '4px 8px' };
   }
@@ -255,7 +345,7 @@ function ShapeNodeView({ id, data, selected, width, height }: NodeProps<ShapeNod
   const defaults = SHAPE_DEFAULTS[data.shape] ?? SHAPE_DEFAULTS.process;
   const w = width ?? defaults.width;
   const h = height ?? defaults.height;
-  const { updateNode, updateNodeData } = useReactFlow();
+  const { updateNode, updateNodeData, getNodes, setNodes } = useReactFlow<AppNode>();
   const { sketch, rounded } = useContext(LookContext);
   const { format } = data;
   const gradientId = `fill-${seedOf(id)}-${id.replace(/\W/g, '')}`;
@@ -275,13 +365,14 @@ function ShapeNodeView({ id, data, selected, width, height }: NodeProps<ShapeNod
   // The connection points move with the figure.
   const updateNodeInternals = useUpdateNodeInternals();
   useEffect(() => updateNodeInternals(id), [id, rotation, updateNodeInternals]);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(() => editOnMount.delete(id));
   const [draft, setDraft] = useState(data.label);
   const editor = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (editing) {
-      editor.current?.focus();
+      // The canvas must not scroll to show it.
+      editor.current?.focus({ preventScroll: true });
       editor.current?.select();
     }
   }, [editing]);
@@ -295,6 +386,19 @@ function ShapeNodeView({ id, data, selected, width, height }: NodeProps<ShapeNod
     if (draft !== data.label) updateNodeData(id, { label: draft });
   };
 
+  const mind = data.shape === 'topic' || data.shape === 'mindroot';
+  // What was in each lane before changing the size of one.
+  const owners = useRef(new Map<string, string>());
+  const resizeLane =
+    data.shape === 'lane'
+      ? {
+          onResizeStart: () => {
+            owners.current = laneOwners(getNodes(), 13);
+          },
+          onResizeEnd: () => setNodes((nodes) => stackLanes(nodes, owners.current, 13, id)),
+        }
+      : {};
+
   // A note grows when what was just written does not fit. Not when it is opened or resized: that size is the user's.
   const labelRef = useRef<HTMLDivElement>(null);
   const text = JSON.stringify([data.label, data.rich]);
@@ -303,10 +407,10 @@ function ShapeNodeView({ id, data, selected, width, height }: NodeProps<ShapeNod
     if (editing || written.current === text) return;
     written.current = text;
     const label = labelRef.current;
-    if (data.shape !== 'note' || !label) return;
+    if ((data.shape !== 'note' && !mind) || !label) return;
     const missing = label.scrollHeight - label.clientHeight;
     if (missing > 0) updateNode(id, { height: h + missing + 2 });
-  }, [editing, text, data.shape, h, id, updateNode]);
+  }, [editing, text, data.shape, mind, h, id, updateNode]);
 
   const container = CONTAINER_SHAPES.has(data.shape);
   const outside = LABEL_OUTSIDE.has(data.shape);
@@ -318,6 +422,7 @@ function ShapeNodeView({ id, data, selected, width, height }: NodeProps<ShapeNod
   };
 
   const [stateName, ...stateBody] = data.label.split('\n');
+  const type = /^\s*\[.*\]\s*$/.test(stateBody[0] ?? '') ? stateBody[0] : undefined;
 
   return (
     <div className={`shape-node shape-${data.shape}${container ? ' shape-frame' : ''}${selected ? ' selected' : ''}`} onDoubleClick={startEdit}>
@@ -327,6 +432,7 @@ function ShapeNodeView({ id, data, selected, width, height }: NodeProps<ShapeNod
         minWidth={data.shape === 'bar' ? 20 : 24}
         minHeight={data.shape === 'bar' ? 4 : 20}
         color="#2563eb"
+        {...resizeLane}
       />
       <svg className="shape-svg" width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={turn || flip ? { transform: `${turn ?? ''} ${flip}` } : undefined}>
         {format?.gradient && !format.noFill && (
@@ -344,7 +450,7 @@ function ShapeNodeView({ id, data, selected, width, height }: NodeProps<ShapeNod
         <div className="shape-turn" style={outside ? undefined : { transform: turn }}>
         <div
           ref={labelRef}
-          className={`shape-label${outside ? ' outside' : ''}`}
+          className={`shape-label${outside ? ' outside' : ''}${LABEL_ABOVE.has(data.shape) ? ' above' : ''}`}
           style={{ ...(outside ? {} : labelBox(data.shape, w, h)), ...textStyle, ...labelStyle(format) }}
         >
           {data.shape === 'state' ? (
@@ -352,6 +458,12 @@ function ShapeNodeView({ id, data, selected, width, height }: NodeProps<ShapeNod
               <div className="state-name">{stateName}</div>
               {stateBody.length > 0 && <div className="state-body">{stateBody.join('\n')}</div>}
             </>
+          ) : C4_SHAPES.has(data.shape) ? (
+            <div className="c4-text">
+              <div className="c4-name">{stateName}</div>
+              {type && <div className="c4-type">{type.trim()}</div>}
+              {stateBody.length > (type ? 1 : 0) && <div className="c4-description">{stateBody.slice(type ? 1 : 0).join('\n')}</div>}
+            </div>
           ) : isNote ? (
             <NoteText data={data} />
           ) : (
@@ -376,13 +488,18 @@ function ShapeNodeView({ id, data, selected, width, height }: NodeProps<ShapeNod
               commit();
             } else if (e.key === 'Escape') {
               setEditing(false);
+            } else if (e.key === 'Tab' && mind) {
+              // Goes on writing in a new topic under this one.
+              e.preventDefault();
+              commit();
+              setTimeout(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' })));
             }
             e.stopPropagation();
           }}
         />
       )}
 
-      {!container &&
+      {(!container || data.shape === 'composite') &&
         (['t', 'r', 'b', 'l'] as const).map((side) => {
           const at = rotatedSide(side, w, h, rotation);
           return (

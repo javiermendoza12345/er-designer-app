@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { FONT_SIZES, MAX_STROKE, canRotate, isLocked } from './format';
-import { FONT_SUGGESTIONS, type AppNode, type DataTableData, type Format, type ShapeData, type StrokeStyle } from './types';
+import { FONT_SUGGESTIONS, type AppNode, type Format, type ShapeData, type StrokeStyle } from './types';
 
 export type InspectorTab = 'style' | 'text' | 'arrange';
 export type Align = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
@@ -307,7 +307,8 @@ export function ArrangeTab({ node, tools, deleteText, children }: { node: AppNod
   const grouped = selected.some((n) => n.data.format?.group);
   const resizes = node.type === 'shape' || node.type === 'lifeline';
   const turns = selected.every(canRotate);
-  const data = node.type === 'dataTable' ? (node.data as DataTableData) : null;
+  // Their size comes only from their content.
+  const fixed = node.type === 'dataTable' || node.type === 'gantt';
 
   return (
     <>
@@ -319,7 +320,7 @@ export function ArrangeTab({ node, tools, deleteText, children }: { node: AppNod
         <button onClick={() => tools.onStack('forward')}>Hacia adelante</button>
         <button onClick={() => tools.onStack('backward')}>Hacia atrás</button>
       </div>
-      {!data && (
+      {!fixed && (
         <>
           <h4>Tamaño</h4>
           <div className="row">

@@ -40,6 +40,8 @@ export function themeNode<N extends AppNode>(node: N, theme: Theme): N {
           ...(node.data.look ? { look: theme.custom ? undefined : withoutColors(node.data.look) } : {}),
           ...(node.type === 'dataTable' && theme.tableFont ? { fontFamily: theme.tableFont } : {}),
         };
+      case 'gantt':
+        return { headerColor: theme.header, headerTextColor: theme.headerText, barColor: theme.stroke ?? '#2563eb' };
       case 'umlClass':
         return theme.id === 'classic'
           ? { headerColor: CLASS_HEADERS[node.data.stereotype] ?? '#1e40af', headerTextColor: '#ffffff' }

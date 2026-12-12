@@ -18,6 +18,7 @@ const SHORTCUTS: [string, string][] = [
   ['Doble clic en una figura', 'Escribir su texto'],
   ['Ctrl+B  /  Ctrl+I  /  Ctrl+U', 'Negrita, cursiva y subrayado, al escribir en una nota'],
   ['Tab  /  Shift+Tab', 'Subir o bajar el nivel de una lista, en una nota'],
+  ['Tab  /  Enter', 'En un mapa mental: agregar un subtema o un tema al mismo nivel'],
   ['Doble clic en una línea', 'Escribir su etiqueta'],
 ];
 

@@ -21,7 +21,12 @@ import {
 import TableNodeView from './TableNode';
 import RelationEdgeView, { RelationLanesContext, RelationNotationContext } from './RelationEdge';
 import { relationLanes } from './lanes';
-import ShapeNodeView from './ShapeNode';
+import ShapeNodeView, { editOnMount } from './ShapeNode';
+import GanttNodeView from './GanttNode';
+import GanttDialog from './GanttDialog';
+import { newGantt } from './gantt';
+import { addTopic, branchOf, isTopic } from './mindmap';
+import { isLane, laneOwners, stackLanes } from './swimlanes';
 import ClassNodeView from './ClassNode';
 import DataTableNodeView from './DataTableNode';
 import DataTableDialog from './DataTableDialog';
@@ -60,7 +65,7 @@ import ImportDialog from './ImportDialog';
 import NewDiagramDialog from './NewDiagramDialog';
 import { layoutTables, orientEdges, orientLinks, tableSize } from './layout';
 import { contentsOf } from './arrange';
-import { CONTAINER_SHAPES, KIND_INFO, LINK_PRESETS, PALETTE, createElement, lifelineHeaderHeight } from './diagramKinds';
+import { CONTAINER_SHAPES, KIND_INFO, LINK_PRESETS, NESTED_KINDS, PALETTE, YES_NO, createElement, lifelineHeaderHeight } from './diagramKinds';
 import { sampleElements } from './samples';
 import type { ImportOptions, ImportResult } from './sqlImport';
 import {
@@ -89,6 +94,7 @@ import {
   type DataTableData,
   type DiagramFile,
   type DiagramKind,
+  type GanttData,
   type DiagramStyle,
   type LifelineData,
   type LinkData,
@@ -99,7 +105,7 @@ import {
   type TableData,
 } from './types';
 
-const nodeTypes = { table: TableNodeView, shape: ShapeNodeView, umlClass: ClassNodeView, lifeline: LifelineNodeView, dataTable: DataTableNodeView };
+const nodeTypes = { table: TableNodeView, shape: ShapeNodeView, umlClass: ClassNodeView, lifeline: LifelineNodeView, dataTable: DataTableNodeView, gantt: GanttNodeView };
 const edgeTypes = { relation: RelationEdgeView, link: LinkEdgeView, message: MessageEdgeView };
 const DELETE_KEYS = ['Delete', 'Backspace'];
 const GRID = 20;
@@ -125,7 +131,15 @@ const writeSetting = (key: string, value: string) => {
 function elementName(node: AppNode): string {
   if (node.type === 'shape') return (node.data.shape === 'note' ? plainNote(node.data) : node.data.label).split('\n')[0] || node.data.shape;
   if (node.type === 'dataTable') return node.data.title || 'Tabla de datos';
+  if (node.type === 'gantt') return node.data.title || 'Plan de trabajo';
   return node.data.name;
+}
+
+/** A mind map starts with its central topic and a Gantt with a plan to fill in; the others start empty. */
+function startingNodes(kind: DiagramKind): AppNode[] {
+  if (kind === 'gantt') return [newGantt({ x: 0, y: 0 })];
+  if (kind === 'mindmap') return [createElement('mindroot', { x: 0, y: 0 }, 0)!];
+  return [];
 }
 
 /** Height for a new sequence message: below the last one, or under the participants' headers. */
@@ -200,7 +214,7 @@ function Editor({ start }: { start: Start }) {
   const [showNew, setShowNew] = useState(false);
   const closeNew = useCallback(() => setShowNew(false), []);
   const fileInput = useRef<HTMLInputElement>(null);
-  const { screenToFlowPosition, fitView, setViewport, getViewport, getNodes, getEdges, getInternalNode, zoomIn, zoomOut, zoomTo, getZoom, setCenter } = useReactFlow<AppNode, AppEdge>();
+  const { screenToFlowPosition, flowToScreenPosition, fitView, setViewport, getViewport, getNodes, getEdges, getInternalNode, zoomIn, zoomOut, zoomTo, getZoom, setCenter } = useReactFlow<AppNode, AppEdge>();
   const [showLeft, setShowLeft] = useState(true);
   const [showRight, setShowRight] = useState(true);
   const [showMinimap, setShowMinimap] = useState(true);
@@ -214,6 +228,9 @@ function Editor({ start }: { start: Start }) {
   /** The data table being edited; without `id` it is a new one. */
   const [editingTable, setEditingTable] = useState<{ id?: string; data: DataTableData } | null>(null);
   const closeTable = useCallback(() => setEditingTable(null), []);
+  /** The work plan being edited. */
+  const [editingPlan, setEditingPlan] = useState<{ id: string; data: GanttData } | null>(null);
+  const closePlan = useCallback(() => setEditingPlan(null), []);
   /** The user's own themes, and the one open in its editor. */
   const [myThemes, setMyThemes] = useState(loadThemes);
   useEffect(() => watchThemes(setMyThemes), []);
@@ -494,9 +511,9 @@ function Editor({ start }: { start: Start }) {
         : presets[0])?.data ?? presets[0].data;
       // The first two lines leaving a decision are labeled Yes and No (editable afterwards).
       let label = data.label;
-      if (source.type === 'shape' && source.data.shape === 'decision' && (kind === 'flow' || kind === 'activity')) {
+      if (source.type === 'shape' && (source.data.shape === 'decision' || source.data.shape === 'gateway') && YES_NO[kind]) {
         const used = getEdges().filter((e) => e.type === 'link' && e.source === source.id).map((e) => e.data?.label);
-        const [yes, no] = kind === 'flow' ? ['Sí', 'No'] : ['[sí]', '[no]'];
+        const [yes, no] = YES_NO[kind];
         label = !used.includes(yes) ? yes : !used.includes(no) ? no : '';
       }
       setEdges((eds) => addEdge<AppEdge>({ ...params, id: newId('e'), type: 'link', data: { ...data, label } }, eds));
@@ -558,6 +575,14 @@ function Editor({ start }: { start: Start }) {
           element.position.y = position.y - 20;
         }
       }
+      if (isLane(element)) {
+        // A new lane goes under the others and is as wide as they are.
+        const lanes = nodes.filter(isLane);
+        if (lanes.length) {
+          element.position = { x: lanes[0].position.x, y: Math.max(...lanes.map((n) => n.position.y + tableSize(n, style.fontSize).height)) };
+          element.width = tableSize(lanes[0], style.fontSize).width;
+        }
+      }
       const isFrame = element.type === 'shape' && CONTAINER_SHAPES.has(element.data.shape);
       setNodes((nds) => {
         const cleared = nds.map((n) => ({ ...n, selected: false }));
@@ -584,7 +609,29 @@ function Editor({ start }: { start: Start }) {
     [addAt, kind, screenToFlowPosition],
   );
 
+  /** Adds a topic next to the selected one and opens it for writing. Returns whether there was one. */
+  const addTopicTo = (how: 'child' | 'sibling'): boolean => {
+    const chosen = nodes.filter((n) => n.selected);
+    if (kind !== 'mindmap' || chosen.length !== 1 || !isTopic(chosen[0])) return false;
+    const added = addTopic(nodes, edges, chosen[0].id, how, { fontSize: style.fontSize, theme: themeOf(style) });
+    if (!added) return false;
+    checkpoint();
+    editOnMount.add(added.id);
+    setNodes(added.nodes);
+    setEdges(added.edges);
+    // Out of sight it could not be written.
+    const node = added.nodes.find((n) => n.id === added.id)!;
+    const pane = document.querySelector('.react-flow')?.getBoundingClientRect();
+    const corner = flowToScreenPosition(node.position);
+    const [w, h] = [node.width! * getZoom(), node.height! * getZoom()];
+    if (pane && (corner.x < pane.left || corner.y < pane.top || corner.x + w > pane.right || corner.y + h > pane.bottom)) {
+      setCenter(node.position.x + node.width! / 2, node.position.y + node.height! / 2, { zoom: getZoom(), duration: 200 });
+    }
+    return true;
+  };
+
   const addInCenter = (key: string) => {
+    if (key === 'topic' && addTopicTo('child')) return;
     const pane = document.querySelector('.react-flow')?.getBoundingClientRect();
     const center = pane ? { x: pane.left + pane.width / 2, y: pane.top + pane.height / 2 } : { x: 0, y: 0 };
     const position = screenToFlowPosition(center);
@@ -595,7 +642,7 @@ function Editor({ start }: { start: Start }) {
   const updateTable = (id: string, patch: Partial<TableData>) =>
     setNodes((nds) => nds.map((n) => (n.id === id && n.type === 'table' ? { ...n, data: { ...n.data, ...patch } } : n)));
 
-  const updateElement = (id: string, patch: Partial<ShapeData & ClassData & LifelineData & DataTableData>) =>
+  const updateElement = (id: string, patch: Partial<ShapeData & ClassData & LifelineData & DataTableData & GanttData>) =>
     setNodes((nds) => nds.map((n) => (n.id === id ? ({ ...n, data: { ...n.data, ...patch } } as AppNode) : n)));
 
   // Functional update so quick successive edits to different columns never overwrite each other.
@@ -864,7 +911,7 @@ function Editor({ start }: { start: Start }) {
       const position = { x: patch.x ?? n.position.x, y: patch.y ?? n.position.y };
       if (patch.width === undefined && patch.height === undefined) return { ...n, position };
       if (n.type === 'table' || n.type === 'umlClass') return patch.width === undefined ? n : withFormat(n, { minWidth: patch.width });
-      if (n.type === 'dataTable') return n;
+      if (n.type === 'dataTable' || n.type === 'gantt') return n;
       const { width: w, height: h } = sizeOf(n);
       let { width = w, height = h } = patch;
       if (n.data.format?.keepRatio && (patch.width === undefined || patch.height === undefined)) {
@@ -1000,10 +1047,11 @@ function Editor({ start }: { start: Start }) {
       if (tab) setTimeout(() => shortcuts.current.activate(tab.id));
     },
     activate: (id: string) => activate(id),
+    addTopic: addTopicTo,
   };
   const shortcuts = useRef(actions);
   shortcuts.current = actions;
-  const dialogOpen = showDdl || showImport || showNew || showShortcuts || showRecent || showImage || editingTable !== null || editingTheme !== null || exporting !== null || organizing !== null;
+  const dialogOpen = showDdl || showImport || showNew || showShortcuts || showRecent || showImage || editingTable !== null || editingPlan !== null || editingTheme !== null || exporting !== null || organizing !== null;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const actions = shortcuts.current;
@@ -1011,6 +1059,13 @@ function Editor({ start }: { start: Start }) {
       if (digit && !dialogOpen) {
         event.preventDefault();
         actions.goToTab(Number(digit[1]) - 1);
+        return;
+      }
+      // Mind map: Tab adds a topic under the selected one, and Enter beside it. Only from the canvas, so Tab still walks through the panels.
+      if ((event.key === 'Tab' || event.key === 'Enter') && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !dialogOpen) {
+        const from = event.target instanceof Element ? event.target : document.activeElement;
+        const onCanvas = !from || from === document.body || (from.closest('.react-flow') && !from.closest('input, textarea, button, a, [contenteditable="true"]'));
+        if (onCanvas && actions.addTopic(event.key === 'Tab' ? 'child' : 'sibling')) event.preventDefault();
         return;
       }
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
@@ -1214,6 +1269,13 @@ function Editor({ start }: { start: Start }) {
     setNodes((nds) => nds.map((n) => (n.id === id && n.type === 'dataTable' ? { ...n, data } : n)));
   };
 
+  const onPlanSaved = (data: GanttData) => {
+    const id = editingPlan?.id;
+    setEditingPlan(null);
+    checkpoint();
+    setNodes((nds) => nds.map((n) => (n.id === id && n.type === 'gantt' ? { ...n, data } : n)));
+  };
+
   const onOrganize = () => {
     if (!nodes.length) return;
     checkpoint();
@@ -1326,23 +1388,26 @@ function Editor({ start }: { start: Start }) {
     [getNodes, onNodesChange],
   );
 
-  // In an architecture diagram, what is inside an environment or server moves with it.
+  // What is inside an environment, lane or composite state moves with it, and so does the branch of a topic.
   const carried = useRef<{ frame: string; from: XYPosition; inside: Map<string, XYPosition> }[]>([]);
+  const lanesTop = useRef(0);
   const onNodeDragStart = useCallback(
     (_: unknown, __: unknown, moved: AppNode[]) => {
       carried.current = [];
-      if (kind !== 'architecture') return;
+      lanesTop.current = Math.min(...getNodes().filter(isLane).map((n) => n.position.y));
+      const mind = kind === 'mindmap';
+      if (!mind && !NESTED_KINDS.has(kind)) return;
       const all = getNodes();
       const taken = new Set(moved.map((n) => n.id));
       for (const frame of moved) {
-        if (frame.type !== 'shape' || !CONTAINER_SHAPES.has(frame.data.shape)) continue;
-        const ids = contentsOf(new Set([frame.id]), all, style.fontSize);
+        if (mind ? !isTopic(frame) : frame.type !== 'shape' || !CONTAINER_SHAPES.has(frame.data.shape)) continue;
+        const ids = mind ? branchOf(frame.id, all, getEdges()) : contentsOf(new Set([frame.id]), all, style.fontSize);
         const inside = new Map(all.filter((n) => ids.has(n.id) && !taken.has(n.id) && !isLocked(n)).map((n) => [n.id, n.position]));
         for (const key of inside.keys()) taken.add(key);
         carried.current.push({ frame: frame.id, from: all.find((n) => n.id === frame.id)!.position, inside });
       }
     },
-    [getNodes, kind, style.fontSize],
+    [getNodes, getEdges, kind, style.fontSize],
   );
   const onNodeDrag = useCallback(
     (_: unknown, __: unknown, moved: AppNode[]) => {
@@ -1360,11 +1425,21 @@ function Editor({ start }: { start: Start }) {
   // After moving elements, connect their lines on the sides that face each other.
   const onNodeDragStop = useCallback(
     (_: unknown, __: unknown, moved: AppNode[]) => {
-      const all = getNodes();
-      const ids = new Set([...moved.map((n) => n.id), ...carried.current.flatMap((c) => [...c.inside.keys()])]);
+      // The drag is over, though it has not been noted in them yet: with that mark nothing goes into the history.
+      let all = getNodes().map((n) => (n.dragging ? { ...n, dragging: false } : n));
+      const lanes = moved.filter(isLane);
+      if (lanes.length) {
+        // The lanes stay together: the one that was dropped takes its place among the others.
+        const held = new Map(carried.current.flatMap((c) => [...c.inside.keys()].map((key) => [key, c.frame] as const)));
+        const others = all.filter((n) => !lanes.some((l) => l.id === n.id));
+        const owners = new Map([...laneOwners(others, style.fontSize), ...held]);
+        all = stackLanes(all, owners, style.fontSize, others.find(isLane)?.id, others.some(isLane) ? lanesTop.current : undefined);
+        setNodes(all);
+      }
+      const ids = new Set([...moved.map((n) => n.id), ...(lanes.length ? all.map((n) => n.id) : []), ...carried.current.flatMap((c) => [...c.inside.keys()])]);
       setEdges((eds) => orientLinks(all, orientEdges(all, eds, style.fontSize), style.fontSize, ids));
     },
-    [getNodes, setEdges, style.fontSize],
+    [getNodes, setEdges, setNodes, style.fontSize],
   );
 
   const onCreate = (newKind: DiagramKind, withExample: boolean) => {
@@ -1374,7 +1449,7 @@ function Editor({ start }: { start: Start }) {
       loadDiagram(withExample ? { ...sample, name: freeName(sample.name, shownTabs) } : { ...sample, name: freeName('diagrama', shownTabs), nodes: [], edges: [] }, undefined, { untouched: true });
       return;
     }
-    const example = withExample ? sampleElements(newKind) : { nodes: [], edges: [] };
+    const example = withExample ? sampleElements(newKind) : { nodes: startingNodes(newKind), edges: [] };
     const file: DiagramFile = {
       app: 'er-designer',
       version: 1,
@@ -1446,7 +1521,7 @@ function Editor({ start }: { start: Start }) {
 
   const theme = themeOf(style);
   const canvasStyle = canvasVars(style, theme) as CSSProperties;
-  const look = useMemo(() => ({ rounded: !!style.rounded, sketch: !!style.sketch, theme }), [style.rounded, style.sketch, theme]);
+  const look = useMemo(() => ({ rounded: !!style.rounded, sketch: !!style.sketch, theme, fontSize: style.fontSize }), [style.rounded, style.sketch, style.fontSize, theme]);
   const lookTools = { theme, themes: listedThemes, radius: style.rounded ? 12 : 4, onApplyAll: lookToAll, onNewTheme: newTheme };
   const canvasClass = `canvas${style.rounded ? ' look-rounded' : ''}${style.sketch ? ' look-sketch' : ''}${style.shadow ? ' look-shadow' : ''}`;
 
@@ -1480,6 +1555,7 @@ function Editor({ start }: { start: Start }) {
   const selectedCount = nodes.filter((n) => n.selected).length;
   const hasSelection = selectedCount > 0 || edges.some((e) => e.selected);
   const isEr = kind === 'er';
+  const organizes = kind !== 'sequence' && kind !== 'gantt';
   const anyTableSelected = tables.some((t) => t.selected);
   const targetTables = anyTableSelected ? tables.filter((t) => t.selected) : tables;
   const allCollapsed = targetTables.length > 0 && targetTables.every((t) => t.data.collapsed);
@@ -1548,8 +1624,8 @@ function Editor({ start }: { start: Start }) {
     {
       label: 'Organizar',
       items: [
-        kind !== 'sequence' && { label: 'Organizar mi diagrama…', onClick: onOrganize, disabled: !nodes.length },
-        kind !== 'sequence' && 'sep',
+        organizes && { label: 'Organizar mi diagrama…', onClick: onOrganize, disabled: !nodes.length },
+        organizes && 'sep',
         { label: 'Traer al frente', onClick: () => restack('front'), disabled: !selectedCount },
         { label: 'Enviar al fondo', onClick: () => restack('back'), disabled: !selectedCount },
         'sep',
@@ -1592,7 +1668,7 @@ function Editor({ start }: { start: Start }) {
     { icon: 'alignCenter', title: 'Centrar horizontalmente', onClick: () => align('center'), disabled: selectedCount < 2 },
     { icon: 'alignTop', title: 'Alinear arriba', onClick: () => align('top'), disabled: selectedCount < 2 },
     { icon: 'alignMiddle', title: 'Centrar verticalmente', onClick: () => align('middle'), disabled: selectedCount < 2 },
-    kind !== 'sequence' && { icon: 'layout', title: 'Organizar mi diagrama', label: 'Organizar', onClick: onOrganize, disabled: !nodes.length },
+    organizes && { icon: 'layout', title: 'Organizar mi diagrama', label: 'Organizar', onClick: onOrganize, disabled: !nodes.length },
     isEr && {
       icon: allCollapsed ? 'expand' : 'collapse',
       title: allCollapsed ? 'Expandir todas las tablas' : 'Encoger todas las tablas',
@@ -1670,7 +1746,10 @@ function Editor({ start }: { start: Start }) {
             onNodeDragStart={onNodeDragStart}
             onNodeDrag={onNodeDrag}
             onNodeDragStop={onNodeDragStop}
-            onNodeDoubleClick={(_, node) => node.type === 'dataTable' && setEditingTable({ id: node.id, data: node.data })}
+            onNodeDoubleClick={(_, node) => {
+              if (node.type === 'dataTable') setEditingTable({ id: node.id, data: node.data });
+              else if (node.type === 'gantt') setEditingPlan({ id: node.id, data: node.data });
+            }}
             onEdgeDoubleClick={onEdgeDoubleClick}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
@@ -1741,6 +1820,8 @@ function Editor({ start }: { start: Start }) {
             onMessageReverse={reverseMessage}
             onSelfMessage={addSelfMessage}
             onEditTable={(node) => setEditingTable({ id: node.id, data: node.data })}
+            onEditPlan={(node) => setEditingPlan({ id: node.id, data: node.data })}
+            onAddTopic={addTopicTo}
             onCopyTable={(data) => copyTable(data, style.fontFamily, wordPaint(data))}
             onDelete={deleteSelected}
             lookTools={lookTools}
@@ -1768,6 +1849,7 @@ function Editor({ start }: { start: Start }) {
       )}
       {showImage && <ImageDialog openKind={nodes.length > 0 ? kind : null} onOpen={onImageRead} onClose={closeImage} />}
       {editingTable && <DataTableDialog data={editingTable.data} isNew={!editingTable.id} diagramFont={style.fontFamily} wordPaint={wordPaint} onSave={onTableSaved} onClose={closeTable} />}
+      {editingPlan && <GanttDialog data={editingPlan.data} onSave={onPlanSaved} onClose={closePlan} />}
       {editingTheme && (
         <ThemeDialog
           key={editingTheme.theme.id}

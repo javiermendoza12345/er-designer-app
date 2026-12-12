@@ -1,6 +1,7 @@
 import { cleanBlocks } from './noteText';
 import { cleanFormat, cleanLine, validFontSize } from './format';
 import { squared } from './dataTable';
+import { cleanTasks } from './gantt';
 import { cleanLook } from './tableLook';
 import { cleanTheme } from './themes';
 import { KIND_INFO, SHAPE_DEFAULTS } from './diagramKinds';
@@ -178,6 +179,18 @@ function cleanNodes(list: unknown[]): AppNode[] {
       };
       if (!Number.isInteger(d.flagColumn) || grid.columns[d.flagColumn as number] === undefined) delete data.flagColumn;
       if (typeof d.cellWidth !== 'number' || !(d.cellWidth >= 60)) delete data.cellWidth;
+    } else if (n.type === 'gantt') {
+      data = {
+        ...d,
+        title: str(d.title),
+        tasks: cleanTasks(d.tasks),
+        scale: d.scale === 'day' || d.scale === 'month' ? d.scale : 'week',
+        headerColor: str(d.headerColor, '#1e3a5f'),
+        headerTextColor: str(d.headerTextColor, '#ffffff'),
+        barColor: str(d.barColor, '#2563eb'),
+        fontFamily: str(d.fontFamily),
+      };
+      for (const key of ['showToday', 'weekends']) if (typeof d[key] !== 'boolean') delete data[key];
     } else continue;
     if ((n.type === 'table' || n.type === 'dataTable') && 'look' in d) {
       const look = cleanLook(d.look);

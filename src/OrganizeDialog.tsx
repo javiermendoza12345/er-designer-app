@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import MiniDiagram from './MiniDiagram';
-import { ARRANGEMENTS, arrange, type ArrangeId, type Spacing } from './arrange';
+import { arrange, arrangementsFor, type ArrangeId, type Spacing } from './arrange';
 import type { AppEdge, AppNode, DiagramKind } from './types';
 import { useEscape } from './useEscape';
 
@@ -25,12 +25,15 @@ const SPACINGS: [Spacing, string][] = [
 export default function OrganizeDialog({ nodes, edges, kind, fontSize, onPreview, onAccept, onCancel }: Props) {
   const [spacing, setSpacing] = useState<Spacing>('normal');
   const [chosen, setChosen] = useState<ArrangeId | null>(null);
+  // Lanes and mind maps are arranged as a whole.
+  const whole = kind === 'bpmn' || kind === 'mindmap';
+  const options = arrangementsFor(kind);
   const selected = useMemo(() => new Set(nodes.filter((n) => n.selected).map((n) => n.id)), [nodes]);
-  const [onlySelected, setOnlySelected] = useState(selected.size > 1);
+  const [onlySelected, setOnlySelected] = useState(selected.size > 1 && !whole);
 
   const results = useMemo(() => {
     const only = onlySelected ? selected : undefined;
-    return new Map(ARRANGEMENTS.map(({ id }) => [id, arrange(id, nodes, edges, { fontSize, kind, spacing, only })] as const));
+    return new Map(arrangementsFor(kind).map(({ id }) => [id, arrange(id, nodes, edges, { fontSize, kind, spacing, only })] as const));
   }, [nodes, edges, fontSize, kind, spacing, onlySelected, selected]);
 
   // Changing the spacing or the scope redraws the chosen option on the canvas.
@@ -54,7 +57,7 @@ export default function OrganizeDialog({ nodes, edges, kind, fontSize, onPreview
           </button>
         </header>
         <div className="arrange-grid">
-          {ARRANGEMENTS.map(({ id, label, description }) => {
+          {options.map(({ id, label, description }) => {
             const result = results.get(id)!;
             return (
               <button key={id} className={`arrange-card${chosen === id ? ' active' : ''}`} aria-pressed={chosen === id} onClick={() => setChosen(id)}>
@@ -74,7 +77,7 @@ export default function OrganizeDialog({ nodes, edges, kind, fontSize, onPreview
               </button>
             ))}
           </div>
-          {selected.size > 1 && (
+          {selected.size > 1 && !whole && (
             <label className="check">
               <input type="checkbox" checked={onlySelected} onChange={(e) => setOnlySelected(e.target.checked)} />
               Solo lo seleccionado ({selected.size})

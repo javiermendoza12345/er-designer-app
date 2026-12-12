@@ -1014,6 +1014,26 @@ kbd {
   right: -60px;
   overflow: visible;
 }
+.shape-label.outside.above {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+.c4-text {
+  width: 100%;
+  line-height: 1.3;
+}
+.c4-name {
+  font-size: 1.08em;
+  font-weight: 700;
+}
+.c4-type {
+  font-size: 0.8em;
+  opacity: 0.85;
+}
+.c4-description {
+  margin-top: 5px;
+  font-size: 0.9em;
+}
 .shape-label .state-name {
   display: flex;
   align-items: center;
@@ -2411,4 +2431,116 @@ kbd {
 /* A line with its own color keeps it while it is selected, so the change is seen; the halo tells it is selected. */
 .react-flow__edge.selected .own-color {
   filter: drop-shadow(0 0 2px #2563eb) drop-shadow(0 0 2px #2563eb);
+}
+
+/* Work plan (Gantt) */
+.gantt {
+  position: relative;
+  font-family: var(--er-font);
+  font-size: var(--er-font-size);
+}
+.gantt-title {
+  display: flex;
+  align-items: center;
+  color: var(--label-color, #334155);
+  font-size: 1.1em;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.gantt-chart {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: visible;
+}
+.gantt-chart text {
+  user-select: none;
+}
+.gantt.selected .gantt-back {
+  filter: drop-shadow(0 0 3px #2563eb);
+}
+.gantt.selected .gantt-chart {
+  filter: drop-shadow(0 0 2px #2563eb);
+}
+.with-shadow .gantt-chart,
+.look-shadow .gantt-chart {
+  filter: drop-shadow(3px 4px 4px rgba(15, 23, 42, 0.35));
+}
+.gantt .react-flow__handle {
+  width: 9px;
+  height: 9px;
+  border: 1px solid #fff;
+  background: #64748b;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.gantt:hover .react-flow__handle,
+.gantt.selected .react-flow__handle {
+  opacity: 1;
+}
+
+/* Editor of a work plan */
+.modal.gantt-dialog {
+  width: min(1080px, 95vw);
+}
+.gantt-rows {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+}
+.gantt-rows table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.gantt-rows th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 7px 5px;
+  background: #f1f5f9;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+.gantt-rows td {
+  padding: 3px 4px;
+}
+.gantt-rows tr.is-phase td {
+  background: #f8fafc;
+}
+.gantt-rows tr.is-phase .gantt-name {
+  font-weight: 700;
+}
+.gantt-rows :is(input, select) {
+  width: 100%;
+  margin: 0;
+}
+.gantt-rows select {
+  min-width: 84px;
+}
+.gantt-rows td:has(.gantt-name) {
+  width: 30%;
+  min-width: 170px;
+}
+.gantt-rows input[type='number'] {
+  min-width: 64px;
+}
+.gantt-rows input[type='date'] {
+  min-width: 132px;
+}
+.gantt-number {
+  color: #64748b;
+  text-align: right;
+}
+.gantt-row-tools {
+  white-space: nowrap;
+}
+.gantt-row-tools button {
+  padding: 3px 7px;
+}
+.gantt-dialog .error {
+  margin: 0;
+  color: #b91c1c;
 }

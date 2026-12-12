@@ -1,4 +1,5 @@
 import { newDataTable } from './dataTable';
+import { newGantt } from './gantt';
 import {
   newId,
   newTable,
@@ -17,13 +18,18 @@ export const KIND_INFO: Record<DiagramKind, { label: string; description: string
   flow: { label: 'Diagrama de flujo', description: 'Procesos, decisiones, inicio y fin, datos y documentos.' },
   class: { label: 'UML: clases', description: 'Clases e interfaces con atributos y métodos, herencia y asociaciones.' },
   usecase: { label: 'UML: casos de uso', description: 'Actores, casos de uso, límite del sistema, include y extend.' },
-  activity: { label: 'UML: actividad / estados', description: 'Inicio, fin, acciones, decisiones, fork/join y estados.' },
+  activity: { label: 'UML: actividad', description: 'Inicio, fin, acciones, decisiones y pasos en paralelo (fork/join).' },
+  state: { label: 'UML: estados', description: 'Ciclo de vida de algo: sus estados y lo que lo hace pasar de uno a otro.' },
   sequence: { label: 'UML: secuencia', description: 'Participantes con línea de vida y mensajes ordenados en el tiempo.' },
   architecture: { label: 'Arquitectura', description: 'Servicios, bases de datos, colas y caché, agrupados por ambiente, red o servidor.' },
+  c4: { label: 'Modelo C4', description: 'Un sistema explicado por niveles: contexto, contenedores y componentes.' },
+  bpmn: { label: 'Procesos con carriles', description: 'BPMN básico: quién hace cada paso, con eventos, tareas y compuertas.' },
+  mindmap: { label: 'Mapa mental', description: 'Ideas que salen de un tema central. Se escribe con Tab y Enter.' },
+  gantt: { label: 'Gantt', description: 'Plan de trabajo: tareas, fases, hitos y dependencias sobre un calendario.' },
   tables: { label: 'Tablas para documentos', description: 'Tablas de datos sencillas para pegar en documentos. Importa de Excel o CSV y traduce.' },
 };
 
-export const KIND_ORDER: DiagramKind[] = ['er', 'flow', 'class', 'usecase', 'activity', 'sequence', 'architecture', 'tables'];
+export const KIND_ORDER: DiagramKind[] = ['er', 'flow', 'bpmn', 'class', 'usecase', 'activity', 'state', 'sequence', 'architecture', 'c4', 'mindmap', 'gantt', 'tables'];
 
 /** Palette entry: `key` is what gets dragged onto the canvas. */
 export type PaletteItem = { key: string; label: string };
@@ -68,7 +74,6 @@ export const PALETTE: Record<DiagramKind, PaletteItem[]> = {
     { key: 'action', label: 'Acción' },
     { key: 'decision', label: 'Decisión / unión' },
     { key: 'bar', label: 'Fork / join' },
-    { key: 'state', label: 'Estado' },
     { key: 'boundary', label: 'Partición' },
     { key: 'note', label: 'Nota' },
   ],
@@ -87,6 +92,49 @@ export const PALETTE: Record<DiagramKind, PaletteItem[]> = {
     { key: 'user', label: 'Usuario' },
     { key: 'zone', label: 'Ambiente / red' },
     { key: 'server', label: 'Servidor' },
+    { key: 'note', label: 'Nota' },
+  ],
+  state: [
+    { key: 'initial', label: 'Inicio' },
+    { key: 'final', label: 'Fin' },
+    { key: 'simpleState', label: 'Estado' },
+    { key: 'state', label: 'Estado con acciones' },
+    { key: 'composite', label: 'Estado compuesto' },
+    { key: 'decision', label: 'Elección' },
+    { key: 'bar', label: 'Fork / join' },
+    { key: 'history', label: 'Historial' },
+    { key: 'note', label: 'Nota' },
+  ],
+  c4: [
+    { key: 'c4person', label: 'Persona' },
+    { key: 'c4system', label: 'Sistema' },
+    { key: 'c4external', label: 'Sistema externo' },
+    { key: 'c4container', label: 'Contenedor' },
+    { key: 'c4store', label: 'Base de datos' },
+    { key: 'c4component', label: 'Componente' },
+    { key: 'c4boundary', label: 'Límite' },
+    { key: 'note', label: 'Nota' },
+  ],
+  bpmn: [
+    { key: 'lane', label: 'Carril' },
+    { key: 'startEvent', label: 'Inicio' },
+    { key: 'task', label: 'Tarea' },
+    { key: 'gateway', label: 'Decisión' },
+    { key: 'parallel', label: 'En paralelo' },
+    { key: 'messageEvent', label: 'Mensaje' },
+    { key: 'timerEvent', label: 'Espera' },
+    { key: 'endEvent', label: 'Fin' },
+    { key: 'document', label: 'Documento' },
+    { key: 'database', label: 'Almacén de datos' },
+    { key: 'note', label: 'Nota' },
+  ],
+  mindmap: [
+    { key: 'mindroot', label: 'Tema central' },
+    { key: 'topic', label: 'Tema' },
+    { key: 'note', label: 'Nota' },
+  ],
+  gantt: [
+    { key: 'gantt', label: 'Plan (Gantt)' },
     { key: 'note', label: 'Nota' },
   ],
 };
@@ -119,13 +167,43 @@ export const SHAPE_DEFAULTS: Record<ShapeKind, ShapeDefaults> = {
   external: { width: 170, height: 70, fill: '#f1f5f9', stroke: '#475569', textColor: '#1f2937', label: 'Sistema externo' },
   zone: { width: 460, height: 320, fill: '#ffffff', stroke: '#475569', textColor: '#1f2937', label: 'Ambiente', format: { strokeStyle: 'dashed' } },
   server: { width: 300, height: 220, fill: '#ffffff', stroke: '#475569', textColor: '#1f2937', label: 'Servidor' },
+  lane: { width: 900, height: 160, fill: '#e2e8f0', stroke: '#64748b', textColor: '#1f2937', label: 'Responsable' },
+  startEvent: { width: 40, height: 40, fill: '#dcfce7', stroke: '#15803d', textColor: '#1f2937', label: 'Inicio' },
+  messageEvent: { width: 40, height: 40, fill: '#dbeafe', stroke: '#1e40af', textColor: '#1f2937', label: 'Mensaje' },
+  timerEvent: { width: 40, height: 40, fill: '#fef3c7', stroke: '#b45309', textColor: '#1f2937', label: 'Espera' },
+  endEvent: { width: 40, height: 40, fill: '#fee2e2', stroke: '#b91c1c', textColor: '#1f2937', label: 'Fin' },
+  gateway: { width: 50, height: 50, fill: '#fef3c7', stroke: '#b45309', textColor: '#1f2937', label: '¿Condición?' },
+  parallel: { width: 50, height: 50, fill: '#fef3c7', stroke: '#b45309', textColor: '#1f2937', label: '' },
+  c4person: { width: 190, height: 150, fill: '#08427b', stroke: '#052e56', textColor: '#ffffff', label: 'Persona\n[Persona]\nQué hace con el sistema' },
+  c4system: { width: 210, height: 110, fill: '#1168bd', stroke: '#0b4884', textColor: '#ffffff', label: 'Sistema\n[Sistema de software]\nPara qué sirve' },
+  c4external: { width: 210, height: 110, fill: '#6b7280', stroke: '#4b5563', textColor: '#ffffff', label: 'Sistema externo\n[Sistema de software]\nPara qué sirve' },
+  c4container: { width: 210, height: 110, fill: '#2f74c0', stroke: '#1f5a9c', textColor: '#ffffff', label: 'Contenedor\n[Contenedor: tecnología]\nDe qué se encarga' },
+  c4store: { width: 210, height: 130, fill: '#2f74c0', stroke: '#1f5a9c', textColor: '#ffffff', label: 'Base de datos\n[Contenedor: tecnología]\nQué guarda' },
+  c4component: { width: 210, height: 110, fill: '#bfdbfe', stroke: '#5b93d1', textColor: '#1f2937', label: 'Componente\n[Componente: tecnología]\nDe qué se encarga' },
+  composite: { width: 420, height: 240, fill: '#ffffff', stroke: '#0e7490', textColor: '#1f2937', label: 'Estado compuesto' },
+  mindroot: { width: 200, height: 70, fill: '#1e3a5f', stroke: '#1e3a5f', textColor: '#ffffff', label: 'Tema central' },
+  topic: { width: 160, height: 42, fill: '#dbeafe', stroke: '#2563eb', textColor: '#1f2937', label: 'Tema' },
 };
 
 /** Shapes with no label inside: their (optional) label is drawn under them. */
-export const LABEL_OUTSIDE = new Set<ShapeKind>(['initial', 'final', 'bar']);
+export const LABEL_OUTSIDE = new Set<ShapeKind>(['initial', 'final', 'bar', 'startEvent', 'messageEvent', 'timerEvent', 'endEvent', 'gateway', 'parallel']);
+/** Of those, the ones with their label over them: their lines also leave from below. */
+export const LABEL_ABOVE = new Set<ShapeKind>(['gateway', 'parallel']);
 
-/** Frame-like shapes: drawn behind other elements and without connection points. */
-export const CONTAINER_SHAPES = new Set<ShapeKind>(['boundary', 'zone', 'server']);
+/** First line in bold, [type] in small letters and then a description. */
+export const C4_SHAPES = new Set<ShapeKind>(['c4person', 'c4system', 'c4external', 'c4container', 'c4store', 'c4component']);
+
+/** Frame-like shapes: drawn behind other elements and without connection points (except a composite state). */
+export const CONTAINER_SHAPES = new Set<ShapeKind>(['boundary', 'zone', 'server', 'lane', 'composite']);
+
+/** Diagrams where what is inside a frame belongs to it: it moves with it and stays in it when arranged. */
+export const NESTED_KINDS = new Set<DiagramKind>(['architecture', 'c4', 'state', 'bpmn']);
+
+/** Labels for the first two lines that leave a decision. */
+export const YES_NO: Partial<Record<DiagramKind, [yes: string, no: string]>> = { flow: ['Sí', 'No'], bpmn: ['Sí', 'No'], activity: ['[sí]', '[no]'], state: ['[sí]', '[no]'] };
+
+/** Width of the band with a lane's name. */
+export const LANE_HEAD = 34;
 
 /** Depth of the server's box, drawn in perspective. */
 export const SERVER_DEPTH = 12;
@@ -194,6 +272,15 @@ export function newLifeline(position: { x: number; y: number }, actor: boolean, 
   };
 }
 
+/** Palette elements that are a shape with another name. */
+export const SHAPE_ALIASES: Record<string, { shape: ShapeKind; label: string }> = {
+  user: { shape: 'actor', label: 'Usuario' },
+  task: { shape: 'action', label: 'Tarea' },
+  simpleState: { shape: 'action', label: 'Estado' },
+  history: { shape: 'connector', label: 'H' },
+  c4boundary: { shape: 'zone', label: 'Sistema [límite]' },
+};
+
 /** Creates the element for a palette key, or null when the key does not belong to that kind. */
 export function createElement(key: string, position: { x: number; y: number }, count: number): AppNode | null {
   switch (key) {
@@ -211,9 +298,10 @@ export function createElement(key: string, position: { x: number; y: number }, c
       return newLifeline(position, false);
     case 'seq-actor':
       return newLifeline(position, true);
-    case 'user':
-      return newShape('actor', position, 'Usuario');
+    case 'gantt':
+      return newGantt(position);
     default:
+      if (Object.hasOwn(SHAPE_ALIASES, key)) return newShape(SHAPE_ALIASES[key].shape, position, SHAPE_ALIASES[key].label);
       return key in SHAPE_DEFAULTS ? newShape(key as ShapeKind, position) : null;
   }
 }
@@ -255,6 +343,26 @@ export const LINK_PRESETS: Record<DiagramKind, { name: string; data: LinkData }[
     { name: 'Conexión', data: link({}) },
     { name: 'Línea de nota', data: link({ dashed: true, path: 'straight' }) },
   ],
+  state: [
+    { name: 'Transición', data: link({ endMarker: 'open-arrow' }) },
+    { name: 'Línea de nota', data: link({ dashed: true, path: 'straight' }) },
+  ],
+  c4: [
+    { name: 'Usa', data: link({ endMarker: 'arrow' }) },
+    { name: 'Usa (asíncrono)', data: link({ endMarker: 'arrow', dashed: true }) },
+    { name: 'Línea de nota', data: link({ dashed: true, path: 'straight' }) },
+  ],
+  bpmn: [
+    { name: 'Secuencia', data: link({ endMarker: 'arrow' }) },
+    { name: 'Mensaje', data: link({ endMarker: 'open-arrow', dashed: true }) },
+    { name: 'Línea de nota', data: link({ dashed: true, path: 'straight' }) },
+  ],
+  mindmap: [
+    { name: 'Rama', data: link({ path: 'curve' }) },
+    { name: 'Relación', data: link({ path: 'curve', dashed: true, endMarker: 'open-arrow' }) },
+    { name: 'Línea de nota', data: link({ dashed: true, path: 'straight' }) },
+  ],
+  gantt: [{ name: 'Línea de nota', data: link({ dashed: true, path: 'straight' }) }],
   tables: [
     { name: 'Flecha', data: link({ endMarker: 'arrow' }) },
     { name: 'Línea', data: link({}) },
@@ -292,6 +400,26 @@ export const KIND_HINTS: Record<DiagramKind, string[]> = {
   architecture: [
     'Coloca primero los ambientes o servidores y pon dentro los servicios. Al mover un ambiente se mueve lo que contiene.',
     'Escribe el protocolo en la etiqueta de la línea (HTTPS, JDBC…) y la tecnología en la segunda línea del texto.',
+  ],
+  state: [
+    'Escribe en la línea lo que provoca el cambio: evento [condición] / acción.',
+    'Un estado compuesto contiene otros estados: al moverlo, se mueven con él.',
+  ],
+  c4: [
+    'En cada cuadro, la primera línea es el nombre, la que va entre [corchetes] es el tipo o la tecnología y el resto es la descripción.',
+    'Haz un diagrama por nivel: contexto (personas y sistemas), contenedores y componentes.',
+  ],
+  bpmn: [
+    'Pon un carril por responsable y dentro de cada uno sus tareas. Al mover un carril se mueve lo que contiene, y al soltarlo toma su lugar entre los demás.',
+    'Organizar → Por carriles ordena el proceso de izquierda a derecha sin sacar nada de su carril.',
+  ],
+  mindmap: [
+    'Selecciona un tema y usa Tab para agregar un subtema o Enter para otro tema al mismo nivel.',
+    'Al arrastrar un tema se mueve toda su rama. Pásala al otro lado del tema central para cambiarla de lado.',
+  ],
+  gantt: [
+    'Doble clic sobre el plan para editar sus tareas, fechas y dependencias.',
+    'También puedes arrastrar una barra para moverla, o su extremo derecho para alargarla.',
   ],
   sequence: [
     'Agrega participantes y une sus líneas de vida arrastrando desde el punto bajo cada encabezado.',

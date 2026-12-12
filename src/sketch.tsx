@@ -4,8 +4,8 @@ import { THEMES } from './themes';
 import type { Theme } from './types';
 
 /** Look options of the diagram; node and edge types are static, so they come through context. */
-export type DiagramLook = { rounded: boolean; sketch: boolean; theme: Theme };
-export const LookContext = createContext<DiagramLook>({ rounded: false, sketch: false, theme: THEMES[0] });
+export type DiagramLook = { rounded: boolean; sketch: boolean; theme: Theme; fontSize: number };
+export const LookContext = createContext<DiagramLook>({ rounded: false, sketch: false, theme: THEMES[0], fontSize: 13 });
 
 const generator = rough.generator();
 

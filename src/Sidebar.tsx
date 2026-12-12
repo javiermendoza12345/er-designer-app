@@ -1,5 +1,5 @@
 import { useRef, useState, type DragEvent } from 'react';
-import { PALETTE, SHAPE_DEFAULTS } from './diagramKinds';
+import { PALETTE, SHAPE_DEFAULTS, SHAPE_ALIASES } from './diagramKinds';
 import { ShapeGraphic } from './ShapeNode';
 import { THEMES, themeOf, type Theme } from './themes';
 import { FONT_SUGGESTIONS, NOTATION_EDGE_COLOR, TABLE_HEADER_COLOR, type DiagramKind, type DiagramStyle, type RelationNotation, type ShapeKind } from './types';
@@ -94,7 +94,25 @@ function Preview({ itemKey }: { itemKey: string }) {
       </svg>
     );
   }
-  const shape = itemKey as ShapeKind;
+  if (itemKey === 'gantt') {
+    return (
+      <svg width="44" height="32" viewBox="0 0 44 32">
+        <rect x="0.75" y="0.75" width="42.5" height="30.5" rx="2" fill="#fff" stroke="#94a3b8" />
+        <rect x="0.75" y="0.75" width="42.5" height="7" fill="#1e3a5f" />
+        <path d="M 12 8 V 31" stroke="#cbd5e1" />
+        <path d="M 14 13 H 27 M 22 19.5 H 35 M 30 26 H 40" stroke="#2563eb" strokeWidth="4" />
+      </svg>
+    );
+  }
+  if (itemKey === 'lane') {
+    return (
+      <svg width="44" height="32" viewBox="0 0 44 32">
+        <rect x="0.75" y="3.75" width="42.5" height="24.5" fill="#fff" stroke="#64748b" strokeWidth="1.5" />
+        <rect x="0.75" y="3.75" width="8" height="24.5" fill="#e2e8f0" stroke="#64748b" strokeWidth="1.5" />
+      </svg>
+    );
+  }
+  const shape = SHAPE_ALIASES[itemKey]?.shape ?? (itemKey as ShapeKind);
   const d = SHAPE_DEFAULTS[shape];
   if (!d) return null;
   // Fit the default proportions into a 44 × 32 box.
@@ -141,7 +159,11 @@ export default function Sidebar({ kind, style, onStyleChange, onTheme, onAdd, on
             ? 'Para relacionar tablas, arrastra desde el punto de una columna hasta la columna de otra tabla.'
             : kind === 'sequence'
               ? 'Para enviar un mensaje, arrastra desde el punto bajo un participante hasta otro participante.'
-              : 'Para unir dos elementos, arrastra desde uno de sus puntos hasta el otro elemento.'}
+              : kind === 'mindmap'
+                ? 'Con un tema seleccionado, Tab agrega un subtema y Enter otro tema a su lado.'
+                : kind === 'gantt'
+                  ? 'Doble clic sobre el plan para escribir sus tareas.'
+                  : 'Para unir dos elementos, arrastra desde uno de sus puntos hasta el otro elemento.'}
         </p>
       </section>
 

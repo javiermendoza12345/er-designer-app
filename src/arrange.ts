@@ -1,9 +1,12 @@
-import { CONTAINER_SHAPES } from './diagramKinds';
+import { CONTAINER_SHAPES, NESTED_KINDS } from './diagramKinds';
 import { layoutTables, orientEdges, orientLinks, tableSize } from './layout';
+import { layoutMind } from './mindmap';
+import { SPACING_FACTOR, type Spacing } from './spacing';
+import { arrangeLanes } from './swimlanes';
 import type { AppEdge, AppNode, DiagramKind } from './types';
 
-export type ArrangeId = 'tidy' | 'flow-tb' | 'flow-lr' | 'tree-tb' | 'tree-lr' | 'radial' | 'force' | 'circle' | 'grid' | 'lines';
-export type Spacing = 'compact' | 'normal' | 'wide';
+export type ArrangeId = 'tidy' | 'flow-tb' | 'flow-lr' | 'tree-tb' | 'tree-lr' | 'radial' | 'force' | 'circle' | 'grid' | 'lines' | 'lanes' | 'mind' | 'mind-right';
+export type { Spacing } from './spacing';
 
 export const ARRANGEMENTS: { id: ArrangeId; label: string; description: string }[] = [
   { id: 'tidy', label: 'Ordenar', description: 'Respeta tu acomodo: alinea lo que está casi alineado y separa lo encimado.' },
@@ -18,7 +21,18 @@ export const ARRANGEMENTS: { id: ArrangeId; label: string; description: string }
   { id: 'lines', label: 'Solo conectores', description: 'Nada se mueve: cada línea sale por el lado más cercano.' },
 ];
 
-export const SPACING_FACTOR: Record<Spacing, number> = { compact: 0.6, normal: 1, wide: 1.7 };
+const ONLY_LINES = ARRANGEMENTS[ARRANGEMENTS.length - 1];
+
+/** The arrangements that make sense for each kind of diagram. */
+export function arrangementsFor(kind: DiagramKind): typeof ARRANGEMENTS {
+  if (kind === 'bpmn') return [{ id: 'lanes', label: 'Por carriles', description: 'El proceso de izquierda a derecha, con cada paso en su carril.' }, ONLY_LINES];
+  if (kind === 'mindmap')
+    return [
+      { id: 'mind', label: 'A los dos lados', description: 'Reparte las ramas a la izquierda y a la derecha del tema central.' },
+      { id: 'mind-right', label: 'Todo a la derecha', description: 'Las ramas en una sola columna, como un esquema.' },
+    ];
+  return ARRANGEMENTS;
+}
 
 type Box = { id: string; x: number; y: number; w: number; h: number };
 type Graph = { out: Map<string, string[]>; near: Map<string, string[]> };
@@ -374,10 +388,12 @@ export function arrange(
     nodes: arranged,
     edges: orientLinks(arranged, orientEdges(arranged, edges, fontSize), fontSize),
   });
+  if (id === 'mind' || id === 'mind-right') return reconnect(layoutMind(nodes, edges, { fontSize, spacing: options.spacing, sides: id === 'mind' ? 'both' : 'right' }));
+  if (id === 'lanes') return reconnect(arrangeLanes(nodes, edges, { fontSize, spacing: options.spacing }));
   const movable = nodes.filter((n) => !isFrame(n) && n.type !== 'lifeline' && (!only || only.has(n.id)));
   if (id === 'lines' || movable.length === 0) return reconnect(nodes);
 
-  if (kind === 'architecture' && !only && nodes.some(isFrame)) return reconnect(arrangeFrames(id, nodes, edges, options));
+  if (NESTED_KINDS.has(kind) && !only && nodes.some(isFrame)) return reconnect(arrangeFrames(id, nodes, edges, options));
 
   const boxes: Box[] = movable.map((n) => {
     const size = tableSize(n, fontSize);

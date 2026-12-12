@@ -51,6 +51,13 @@ export function searchDiagram(nodes: AppNode[], text: string): Hit[] {
         const score = rank(text, query);
         add(score === null ? null : score + 0.5, { nodeId: n.id, title: text.replace(/\s+/g, ' ').trim(), detail: name });
       }
+    } else if (n.type === 'gantt') {
+      const name = n.data.title || 'Plan de trabajo';
+      add(rank(name, query), { nodeId: n.id, title: name, detail: `Plan · ${n.data.tasks.length} filas` });
+      for (const t of n.data.tasks) {
+        const score = rank(t.name, query);
+        add(score === null ? null : score + 0.5, { nodeId: n.id, title: t.name, detail: `${name} · ${t.start}` });
+      }
     } else {
       const label = (n.type === 'lifeline' ? n.data.name : n.data.shape === 'note' ? plainNote(n.data) : n.data.label).replace(/\s+/g, ' ').trim();
       add(rank(label, query), { nodeId: n.id, title: label, detail: n.type === 'lifeline' ? 'Participante' : 'Figura' });

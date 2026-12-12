@@ -1,6 +1,7 @@
 import dagre from '@dagrejs/dagre';
-import { CONTAINER_SHAPES } from './diagramKinds';
+import { CONTAINER_SHAPES, LABEL_ABOVE, LABEL_OUTSIDE } from './diagramKinds';
 import { dataTableLayout } from './dataTable';
+import { ganttLayout } from './gantt';
 import type { AppEdge, AppNode, DiagramKind } from './types';
 
 /** Horizontal room two tables need between them to be joined on their facing sides. */
@@ -27,6 +28,10 @@ export function tableSize(node: AppNode, fontSize: number, expanded = false): Si
   }
   if (node.type === 'dataTable') {
     const { width, height } = dataTableLayout(node.data, node.data.fontSize ?? fontSize);
+    return { width, height };
+  }
+  if (node.type === 'gantt') {
+    const { width, height } = ganttLayout(node.data, node.data.fontSize ?? fontSize);
     return { width, height };
   }
   if (node.type !== 'table') return { width: 160, height: 70 };
@@ -57,10 +62,14 @@ export function layoutTables<N extends AppNode>(
   const spacing = options.spacing ?? 1;
   const graph = new dagre.graphlib.Graph();
   const vertical = options.vertical ?? (kind === 'flow' || kind === 'activity' || kind === 'class');
+  // From left to right, the text of a line needs to fit between two elements, with room for its arrow.
+  const inside = new Set(nodes.map((n) => n.id));
+  const texts = edges.map((e) => (e.type === 'link' && inside.has(e.source) && inside.has(e.target) ? Math.max(...e.data!.label.split('\n').map((t) => t.length)) : 0));
+  const text = vertical ? 0 : Math.max(0, ...texts) * fontSize * 0.5;
   graph.setGraph({
     rankdir: vertical ? 'TB' : 'LR',
     nodesep: (kind === 'er' ? 50 : 60) * spacing,
-    ranksep: (kind === 'er' ? 140 : 80) * spacing,
+    ranksep: Math.max((kind === 'er' ? 140 : 80) * spacing, text && Math.min(text, 180) + 44),
     marginx: 20,
     marginy: 20,
   });
@@ -133,10 +142,14 @@ export function orientEdges<E extends AppEdge>(nodes: AppNode[], edges: E[], fon
 export function orientLinks<E extends AppEdge>(nodes: AppNode[], edges: E[], fontSize: number, only?: Set<string>): E[] {
   const boxes = new Map(
     nodes
-      .filter((n) => n.type === 'shape' || n.type === 'umlClass' || n.type === 'dataTable')
+      .filter((n) => n.type === 'shape' || n.type === 'umlClass' || n.type === 'dataTable' || n.type === 'gantt')
       .map((n) => {
         const size = tableSize(n, fontSize);
-        return [n.id, { x: n.position.x + size.width / 2, y: n.position.y + size.height / 2, ...size }] as const;
+        // The branches of a mind map always leave from the sides.
+        const topic = n.type === 'shape' && (n.data.shape === 'topic' || n.data.shape === 'mindroot');
+        // A text under or over the figure: a line through that side would cross it.
+        const written = n.type === 'shape' && LABEL_OUTSIDE.has(n.data.shape) && n.data.label.trim() ? (LABEL_ABOVE.has(n.data.shape) ? 't' : 'b') : '';
+        return [n.id, { x: n.position.x + size.width / 2, y: n.position.y + size.height / 2, topic, written, ...size }] as const;
       }),
   );
   let changed = false;
@@ -148,8 +161,9 @@ export function orientLinks<E extends AppEdge>(nodes: AppNode[], edges: E[], fon
     if (!a || !b) return edge;
     const dx = (b.x - a.x) / (a.width + b.width);
     const dy = (b.y - a.y) / (a.height + b.height);
+    const crosses = dy >= 0 ? a.written === 'b' || b.written === 't' : a.written === 't' || b.written === 'b';
     const [sourceHandle, targetHandle] =
-      Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? ['r', 'l'] : ['l', 'r']) : dy >= 0 ? ['b', 't'] : ['t', 'b'];
+      (a.topic && b.topic) || Math.abs(dx) >= Math.abs(dy) || (crosses && Math.abs(dx) > 0.6) ? (dx >= 0 ? ['r', 'l'] : ['l', 'r']) : dy >= 0 ? ['b', 't'] : ['t', 'b'];
     if (sourceHandle === edge.sourceHandle && targetHandle === edge.targetHandle) return edge;
     changed = true;
     return { ...edge, sourceHandle, targetHandle };

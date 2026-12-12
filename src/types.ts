@@ -171,7 +171,7 @@ export type DiagramStyle = {
 
 /* ---------- Other diagram kinds (flowchart and UML) ---------- */
 
-export type DiagramKind = 'er' | 'flow' | 'class' | 'usecase' | 'activity' | 'sequence' | 'architecture' | 'tables';
+export type DiagramKind = 'er' | 'flow' | 'class' | 'usecase' | 'activity' | 'state' | 'sequence' | 'architecture' | 'c4' | 'bpmn' | 'mindmap' | 'gantt' | 'tables';
 
 /** Shapes drawn by the generic `shape` node. */
 export type ShapeKind =
@@ -199,7 +199,23 @@ export type ShapeKind =
   | 'cache'
   | 'external'
   | 'zone'
-  | 'server';
+  | 'server'
+  | 'lane'
+  | 'startEvent'
+  | 'messageEvent'
+  | 'timerEvent'
+  | 'endEvent'
+  | 'gateway'
+  | 'parallel'
+  | 'c4person'
+  | 'c4system'
+  | 'c4external'
+  | 'c4container'
+  | 'c4store'
+  | 'c4component'
+  | 'composite'
+  | 'mindroot'
+  | 'topic';
 
 export type StrokeStyle = 'solid' | 'dashed' | 'dotted';
 
@@ -310,7 +326,43 @@ export type DataTableData = {
 
 export type DataTableNode = Node<DataTableData, 'dataTable'>;
 
-export type AppNode = TableNode | ShapeNode | ClassNode | LifelineNode | DataTableNode;
+export type GanttScale = 'day' | 'week' | 'month';
+
+export type GanttTask = {
+  id: string;
+  /** A phase groups the tasks under it, up to the next phase. */
+  kind: 'task' | 'phase' | 'milestone';
+  name: string;
+  /** YYYY-MM-DD, both days included. A phase with tasks takes its dates from them. */
+  start: string;
+  end: string;
+  /** Percentage. */
+  progress: number;
+  /** Tasks that have to end before this one starts. */
+  after: string[];
+};
+
+/** Work plan: tasks on a calendar. */
+export type GanttData = {
+  format?: Format;
+  /** Missing means "use the diagram font size". */
+  fontSize?: number;
+  title: string;
+  tasks: GanttTask[];
+  scale: GanttScale;
+  /** Line on today's date; on unless it is false. */
+  showToday?: boolean;
+  /** Shaded weekends; on unless it is false. */
+  weekends?: boolean;
+  headerColor: string;
+  headerTextColor: string;
+  barColor: string;
+  fontFamily: string;
+};
+
+export type GanttNode = Node<GanttData, 'gantt'>;
+
+export type AppNode = TableNode | ShapeNode | ClassNode | LifelineNode | DataTableNode | GanttNode;
 
 /** Symbol drawn at one end of a generic link. */
 export type MarkerKind = 'none' | 'arrow' | 'open-arrow' | 'triangle' | 'diamond' | 'diamond-filled';

@@ -1,6 +1,6 @@
 # ER Designer
 
-Editor de diagramas en el navegador: entidad-relación (con SQL de Oracle), diagramas de flujo, UML (clases, casos de uso, actividad / estados y secuencia), arquitectura y tablas de datos para documentos. Arrastras los elementos, los acomodas, cambias fuentes y colores y exportas el diagrama a ocho formatos.
+Editor de diagramas en el navegador: entidad-relación (con SQL de Oracle), diagramas de flujo, procesos con carriles (BPMN básico), UML (clases, casos de uso, actividad, estados y secuencia), arquitectura, modelo C4, mapas mentales, planes de trabajo (Gantt) y tablas de datos para documentos. Arrastras los elementos, los acomodas, cambias fuentes y colores y exportas el diagrama a ocho formatos.
 
 ![Diagrama entidad-relación de una tienda en ER Designer, con el panel Estilo abierto](docs/img/entidad-relacion.png)
 
@@ -11,8 +11,12 @@ Editor de diagramas en el navegador: entidad-relación (con SQL de Oracle), diag
 | [![Diagrama de flujo con una decisión seleccionada](docs/img/flujo.png)](docs/img/flujo.png) | [![Diagrama de clases con herencia e interfaz](docs/img/uml-clases.png)](docs/img/uml-clases.png) |
 | **UML: secuencia** | **SQL de Oracle generado** |
 | [![Diagrama de secuencia con cuatro participantes](docs/img/uml-secuencia.png)](docs/img/uml-secuencia.png) | [![Script CREATE TABLE generado desde el diagrama](docs/img/sql-oracle.png)](docs/img/sql-oracle.png) |
-| **Arquitectura** | |
-| [![Diagrama de arquitectura con servicios, cola, caché y base de datos dentro de un ambiente](docs/img/arquitectura.png)](docs/img/arquitectura.png) | |
+| **Procesos con carriles** | **Gantt** |
+| [![Proceso de un pedido repartido en los carriles Cliente, Tienda y Almacén](docs/img/procesos.png)](docs/img/procesos.png) | [![Plan de trabajo con fases, tareas, hitos y dependencias](docs/img/gantt.png)](docs/img/gantt.png) |
+| **Modelo C4** | **UML: estados** |
+| [![Contenedores de una tienda en línea con sus sistemas externos](docs/img/modelo-c4.png)](docs/img/modelo-c4.png) | [![Estados de un pago con un estado compuesto](docs/img/uml-estados.png)](docs/img/uml-estados.png) |
+| **Arquitectura** | **Mapa mental** |
+| [![Diagrama de arquitectura con servicios, cola, caché y base de datos dentro de un ambiente](docs/img/arquitectura.png)](docs/img/arquitectura.png) | [![Mapa mental con cinco ramas de colores](docs/img/mapa-mental.png)](docs/img/mapa-mental.png) |
 
 ## Uso diario (sin servidor)
 
@@ -40,8 +44,8 @@ npm test           # pruebas automáticas (vitest)
 - **Nombre y tipo:** el nombre del diagrama se edita directamente en la barra azul, junto al tipo de diagrama.
 - **Cambios sin guardar:** si el diagrama cambió desde la última vez que lo guardaste (o abriste) como `.json`, aparece el aviso *Cambios sin guardar*; un clic sobre él lo guarda. El guardado automático en el navegador sigue funcionando aparte.
 - **Guardar en el mismo archivo (Chrome y Edge):** la primera vez, `Ctrl+S` pregunta dónde guardar; después escribe en ese mismo `.json`, sin descargar copias. También funciona con los archivos abiertos con `Ctrl+O` y al volver a un proyecto reciente. El navegador pide permiso para editar el archivo, normalmente una vez por sesión. Si el archivo cambió fuera del editor, pregunta antes de reemplazarlo. `Ctrl+Shift+S` (*Guardar como…*) guarda en otro archivo. En otros navegadores se descarga una copia, como antes.
-- **Buscar (`Ctrl+F`):** encuentra tablas, columnas, clases, figuras y participantes por nombre, y el texto de las tablas de datos, sin importar mayúsculas ni acentos. `Enter` o las flechas recorren los resultados y el lienzo se mueve a cada uno. `TABLA.COLUMNA` busca la columna de una tabla concreta.
-- **Organizar:** el botón abre una ventana con distintas formas de acomodar el diagrama, cada una con su miniatura. Al elegir una se ve en el lienzo; *Aplicar* la deja y *Cancelar* regresa todo a su lugar. No aplica a los diagramas de secuencia.
+- **Buscar (`Ctrl+F`):** encuentra tablas, columnas, clases, figuras y participantes por nombre, el texto de las tablas de datos y las tareas de un Gantt, sin importar mayúsculas ni acentos. `Enter` o las flechas recorren los resultados y el lienzo se mueve a cada uno. `TABLA.COLUMNA` busca la columna de una tabla concreta.
+- **Organizar:** el botón abre una ventana con distintas formas de acomodar el diagrama, cada una con su miniatura. Al elegir una se ve en el lienzo; *Aplicar* la deja y *Cancelar* regresa todo a su lugar. No aplica a los diagramas de secuencia ni a los Gantt.
 - **Estilos:** 11 estilos listos en *Estilo del diagrama*, más las casillas *Redondeado*, *Bosquejo* (trazo a mano) y *Sombra*. Se pueden deshacer.
 - **Mis temas:** *+ Nuevo tema* crea un tema a partir del aspecto actual, con vista previa: colores, bordes y espacio de las tablas, figuras, conexiones, fondo y fuentes. Sirve en cualquier tipo de diagrama. Los temas se guardan en el navegador (localStorage) y cada diagrama lleva una copia del que usa, así que se ve igual en otro equipo. *Exportar* e *Importar…* los pasan a otro navegador en un `.json`.
 - **Panel derecho en tres pestañas:** al seleccionar una nota, tabla, figura, clase, participante o línea aparecen *Estilo* (colores listos, relleno, gradiente, borde, grosor, opacidad, sombra, copiar y pegar estilo, borrar formato), *Texto* (contenido, fuente, tamaño, negrita, cursiva, subrayado, alineación y espacio) y *Organizar* (orden, tamaño, posición, rotación, voltear, alinear, agrupar y bloquear). Muestra solo lo que aplica a cada elemento: gradiente, rotación y alineación del texto son de las figuras. Con varios seleccionados, los cambios se aplican a todos.
@@ -65,9 +69,14 @@ npm test           # pruebas automáticas (vitest)
 | Diagrama de flujo | Inicio/fin, proceso, decisión, entrada/salida, documento, subproceso, base de datos, conector, nota | Flecha, línea, flecha punteada |
 | UML: clases | Clase, interfaz, enumeración (atributos y métodos, uno por línea), paquete, nota | Asociación, asociación dirigida, herencia, implementación, dependencia, agregación, composición, con multiplicidades en los extremos |
 | UML: casos de uso | Actor, caso de uso, sistema (límite), nota | Asociación, «include», «extend», generalización |
-| UML: actividad / estados | Inicio, fin, acción, decisión/unión, fork/join, estado, partición, nota | Flujo / transición (con guardas como etiqueta, p. ej. `[sí]`) |
+| Procesos con carriles | Carril, inicio, tarea, decisión, en paralelo, mensaje, espera, fin, documento, almacén de datos, nota | Secuencia, mensaje, asociación |
+| UML: actividad | Inicio, fin, acción, decisión/unión, fork/join, partición, nota | Flujo (con guardas como etiqueta, p. ej. `[sí]`) |
+| UML: estados | Inicio, fin, estado, estado con acciones, estado compuesto, elección, fork/join, historial, nota | Transición, con `evento [condición] / acción` como etiqueta |
 | UML: secuencia | Participante, actor, nota | Mensajes síncronos, asíncronos, de respuesta y de creación, y mensajes a sí mismo |
 | Arquitectura | Servicio, aplicación, base de datos, cola / tema, caché, sistema externo, usuario, ambiente / red, servidor, nota | Llamada, mensaje / evento, ida y vuelta, conexión |
+| Modelo C4 | Persona, sistema, sistema externo, contenedor, base de datos, componente, límite, nota | Usa, usa (asíncrono) |
+| Mapa mental | Tema central, tema, nota | Rama, relación punteada |
+| Gantt | Plan de trabajo, nota | Las dependencias se escriben en el plan |
 | Tablas para documentos | Tabla de datos, nota | Flecha, línea |
 
 - **Figuras:** doble clic para escribir su texto (Enter guarda, Shift+Enter agrega una línea, Esc cancela). Se redimensionan arrastrando sus esquinas cuando están seleccionadas. Relleno, borde, color de texto, fuente y tamaño de letra en el panel derecho.
@@ -76,6 +85,11 @@ npm test           # pruebas automáticas (vitest)
 - **Etiquetas de líneas:** doble clic sobre cualquier línea para escribir su etiqueta.
 - **Secuencia:** los participantes comparten la misma línea superior y solo se mueven a los lados. Cada mensaje nuevo se coloca debajo del anterior; su orden se cambia con Subir / Bajar, y las líneas de vida se alargan solas.
 - **Arquitectura:** *Ambiente / red* y *Servidor* son marcos que agrupan lo que tienen dentro, también uno dentro de otro. Al arrastrar un marco desde su título o su borde se mueve todo su contenido, y *Organizar* acomoda cada marco por dentro sin sacar nada de él. Las líneas unen elementos, no marcos.
+- **Procesos con carriles:** un carril por responsable. Al mover un carril se mueve lo que contiene y, al soltarlo, toma su lugar entre los demás; al cambiar su tamaño los otros se recorren. *Organizar → Por carriles* ordena el proceso de izquierda a derecha sin sacar nada de su carril. Es la parte básica de BPMN; no importa ni exporta archivos `.bpmn`.
+- **Modelo C4:** en cada cuadro la primera línea es el nombre, la que va entre `[corchetes]` es el tipo o la tecnología, y el resto es la descripción. Conviene un diagrama por nivel (contexto, contenedores, componentes).
+- **Estados:** un *estado compuesto* contiene otros estados y los mueve con él. Los diagramas de actividad guardados con estados se abren igual.
+- **Mapa mental:** con un tema seleccionado, `Tab` agrega un subtema y `Enter` otro al mismo nivel; el mapa se acomoda solo. Al arrastrar un tema se mueve toda su rama.
+- **Gantt:** doble clic abre la tabla de tareas (tipo, fechas, días, avance y *Después de*). En el lienzo se arrastra una barra para moverla, o su extremo derecho para alargarla, y las tareas que dependen de ella se recorren si hace falta. Una fase toma las fechas y el avance de sus tareas. Escala por día, semana o mes, línea de hoy y fines de semana sombreados. Los días son de calendario: no hay días festivos ni asignación de personas. Máximo 300 filas.
 
 ### Tablas de datos
 
@@ -117,7 +131,10 @@ Tablas sencillas de filas y columnas para documentos. Tienen su propio tipo de d
 | `src/diagramKinds.ts` | Tipos de diagrama, paleta de cada uno, tamaños y colores de las figuras, tipos de línea |
 | `src/NewDiagramDialog.tsx` | Ventana para elegir el tipo de diagrama nuevo |
 | `src/TableNode.tsx` | Cómo se dibuja una tabla |
-| `src/ShapeNode.tsx` | Figuras de flujo, UML y arquitectura (SVG), edición de texto con doble clic |
+| `src/ShapeNode.tsx` | Figuras de todos los tipos (SVG), edición de texto con doble clic |
+| `src/swimlanes.ts` | Carriles de un proceso: a cuál pertenece cada paso, orden y acomodo |
+| `src/mindmap.ts` | Árbol y acomodo de los mapas mentales |
+| `src/gantt.ts`, `src/GanttNode.tsx`, `src/GanttDialog.tsx` | Plan de trabajo: fechas y dependencias, dibujo y editor |
 | `src/ClassNode.tsx` | Clase UML |
 | `src/DataTableNode.tsx`, `src/DataTableDialog.tsx` | Tabla de datos y su editor |
 | `src/dataTable.ts` | Lectura de tablas pegadas y copia para Word |
@@ -164,7 +181,7 @@ Tablas sencillas de filas y columnas para documentos. Tienen su propio tipo de d
 | `src/ImageDialog.tsx` | Ventana de convertir imagen |
 | `src/ErrorBoundary.tsx` | Pantalla de recuperación si algo falla |
 | `src/useRowOffsets.ts`, `src/useEscape.ts` | Utilidades de React |
-| `src/editor.test.ts`, `src/dataTable.test.ts`, `src/themes.test.ts`, `src/tabs.test.ts`, `src/noteText.test.ts` | Pruebas automáticas |
+| `src/editor.test.ts`, `src/kinds.test.ts`, `src/dataTable.test.ts`, `src/themes.test.ts`, `src/tabs.test.ts`, `src/noteText.test.ts` | Pruebas automáticas |
 | `src/types.ts` | Tipos y valores por defecto |
 
 ## Licencia
