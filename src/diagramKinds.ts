@@ -1,4 +1,5 @@
 import { newDataTable } from './dataTable';
+import type { Dialect } from './dialects';
 import { newGantt } from './gantt';
 import {
   newId,
@@ -14,7 +15,7 @@ import {
 } from './types';
 
 export const KIND_INFO: Record<DiagramKind, { label: string; description: string }> = {
-  er: { label: 'Entidad-relación', description: 'Tablas, columnas y llaves. Importa y genera SQL de Oracle.' },
+  er: { label: 'Entidad-relación', description: 'Tablas, columnas y llaves. Importa y genera SQL de Oracle, PostgreSQL, MySQL y SQL Server.' },
   flow: { label: 'Diagrama de flujo', description: 'Procesos, decisiones, inicio y fin, datos y documentos.' },
   class: { label: 'UML: clases', description: 'Clases e interfaces con atributos y métodos, herencia y asociaciones.' },
   usecase: { label: 'UML: casos de uso', description: 'Actores, casos de uso, límite del sistema, include y extend.' },
@@ -282,10 +283,10 @@ export const SHAPE_ALIASES: Record<string, { shape: ShapeKind; label: string }> 
 };
 
 /** Creates the element for a palette key, or null when the key does not belong to that kind. */
-export function createElement(key: string, position: { x: number; y: number }, count: number): AppNode | null {
+export function createElement(key: string, position: { x: number; y: number }, count: number, dialect?: Dialect): AppNode | null {
   switch (key) {
     case 'table':
-      return newTable(position, `TABLA_${count + 1}`);
+      return newTable(position, `TABLA_${count + 1}`, dialect);
     case 'dataTable':
       return newDataTable(position);
     case 'class':

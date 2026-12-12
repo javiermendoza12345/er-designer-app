@@ -18,6 +18,8 @@ type PickerWindow = {
   showSaveFilePicker?: (options: unknown) => Promise<FileSystemFileHandle>;
 };
 
+/** What the picker offers to open: besides this editor's files, those of draw.io and Mermaid. */
+const readable = [{ description: 'Diagramas (ER Designer, draw.io y Mermaid)', accept: { 'application/json': ['.json'], 'application/xml': ['.drawio', '.xml'], 'image/svg+xml': ['.svg'], 'text/markdown': ['.md', '.mmd', '.mermaid'] } }];
 const types = [{ description: 'Diagrama de ER Designer', accept: { 'application/json': ['.json'] } }];
 const pickers = () => window as unknown as PickerWindow;
 
@@ -35,11 +37,11 @@ async function pick<T>(ask: () => Promise<T>): Promise<T | null> {
   }
 }
 
-export async function pickFileToOpen(): Promise<{ text: string; link: FileLink } | null> {
-  const picked = await pick(() => pickers().showOpenFilePicker!({ types, id: 'er-designer' }));
+export async function pickFileToOpen(): Promise<{ text: string; name: string; link: FileLink } | null> {
+  const picked = await pick(() => pickers().showOpenFilePicker!({ types: readable, id: 'er-designer' }));
   if (!picked?.[0]) return null;
   const file = await picked[0].getFile();
-  return { text: await file.text(), link: { handle: picked[0], modified: file.lastModified } };
+  return { text: await file.text(), name: file.name, link: { handle: picked[0], modified: file.lastModified } };
 }
 
 export async function pickFileToSave(suggestedName: string): Promise<FileLink | null> {

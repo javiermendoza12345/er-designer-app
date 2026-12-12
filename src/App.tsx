@@ -40,13 +40,15 @@ import ElementPanel from './ElementPanel';
 import type { Align, FormatTools, InspectorTab, Stack } from './Inspector';
 import { applyStyle, displayNode, isLocked, patchStyle, plainNode, resetStyle, styleOf, withFormat, withGroups, type CopiedStyle } from './format';
 import Legend, { legendItems } from './Legend';
-import { cardinalityConflict, columnIdFromHandle, pairKey, parentSide } from './ddl';
+import { cardinalityConflict, columnIdFromHandle, convertTables, pairKey, parentSide } from './ddl';
+import type { Dialect } from './dialects';
 import TopBar, { Icon, type Menu, type Tool } from './TopBar';
 import ShortcutsDialog from './ShortcutsDialog';
 import { snapshotOf, useHistory, type HistoryState, type Snapshot } from './history';
 import { plainNote } from './noteText';
 import TabBar from './TabBar';
 import { freeName, loadTabs, neighbor, saveTabs, type Tab } from './tabs';
+import CompareDialog from './CompareDialog';
 import DdlDialog from './DdlDialog';
 import ExportDialog from './ExportDialog';
 import ImageDialog from './ImageDialog';
@@ -62,6 +64,8 @@ import { tablePaint } from './tableLook';
 import { THEMES, canvasVars, cleanTheme, themeFrom, themeNode, themeOf, themeStyle, type Theme } from './themes';
 import { addThemes, loadThemes, parseThemes, putTheme, removeTheme, themesFile, watchThemes } from './themeStore';
 import ImportDialog from './ImportDialog';
+import MermaidDialog from './MermaidDialog';
+import { OPEN_EXTENSIONS, openAny } from './openers';
 import NewDiagramDialog from './NewDiagramDialog';
 import { layoutTables, orientEdges, tableSize } from './layout';
 import { routeLinks } from './routes';
@@ -75,7 +79,6 @@ import {
   jsonFileName,
   jsonText,
   loadFromBrowser,
-  parseDiagramFile,
   sampleDiagram,
   saveToBrowser,
   toDiagramFile,
@@ -210,6 +213,11 @@ function Editor({ start }: { start: Start }) {
   const [name, setName] = useState(initial.name);
   const [showDdl, setShowDdl] = useState(false);
   const closeDdl = useCallback(() => setShowDdl(false), []);
+  /** The diagram as it is when the dialog opens. */
+  const [comparing, setComparing] = useState<DiagramFile | null>(null);
+  const closeCompare = useCallback(() => setComparing(null), []);
+  const [showMermaid, setShowMermaid] = useState(false);
+  const closeMermaid = useCallback(() => setShowMermaid(false), []);
   const [showImport, setShowImport] = useState(false);
   const closeImport = useCallback(() => setShowImport(false), []);
   const [showNew, setShowNew] = useState(false);
@@ -287,8 +295,8 @@ function Editor({ start }: { start: Start }) {
     return open.some((t) => t.id === start.projectId) ? open : [...open, { id: start.projectId, name: initial.name, kind: initial.kind ?? 'er', unsaved: false }];
   });
   const parked = useRef(new Map<string, OpenDiagram>());
-  const latest = useRef({ name, kind, nodes, edges, style, savedKey, paused: false });
-  latest.current = { name, kind, nodes, edges, style, savedKey, paused: organizing !== null };
+  const latest = useRef({ name, kind, nodes, edges, style, savedKey, fitPending, paused: false });
+  latest.current = { name, kind, nodes, edges, style, savedKey, fitPending, paused: organizing !== null };
   const persist = useCallback(() => {
     const now = latest.current;
     if (now.paused) return;
@@ -441,6 +449,7 @@ function Editor({ start }: { start: Start }) {
   const { checkpoint } = history;
 
   const tables = useMemo(() => nodes.filter(isTable), [nodes]);
+  const dialect = style.dialect ?? 'oracle';
   const legend = useMemo(() => legendItems(nodes), [nodes]);
   // Recomputed when tables move or are measured, so parallel lines never sit on top of each other.
   const lanes = useMemo(() => relationLanes(nodes, edges, getInternalNode), [nodes, edges, getInternalNode]);
@@ -558,7 +567,7 @@ function Editor({ start }: { start: Start }) {
 
   const addAt = useCallback(
     (key: string, position: { x: number; y: number }) => {
-      const created = createElement(key, position, nodes.length);
+      const created = createElement(key, position, nodes.length, style.dialect);
       if (!created) return;
       const currentTheme = themeOf(style);
       const element = currentTheme.id === 'classic' ? created : themeNode(created, currentTheme);
@@ -1052,7 +1061,7 @@ function Editor({ start }: { start: Start }) {
   };
   const shortcuts = useRef(actions);
   shortcuts.current = actions;
-  const dialogOpen = showDdl || showImport || showNew || showShortcuts || showRecent || showImage || editingTable !== null || editingPlan !== null || editingTheme !== null || exporting !== null || organizing !== null;
+  const dialogOpen = showDdl || showMermaid || comparing !== null || showImport || showNew || showShortcuts || showRecent || showImage || editingTable !== null || editingPlan !== null || editingTheme !== null || exporting !== null || organizing !== null;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const actions = shortcuts.current;
@@ -1126,7 +1135,8 @@ function Editor({ start }: { start: Start }) {
   /** Puts the diagram on the canvas aside, as it is, to show another one. */
   const park = () => {
     persist(); // its last changes
-    const { name, kind, nodes, edges, style, savedKey } = latest.current;
+    // From the ref: opening several files in a row, the values of this render are those of the first one.
+    const { name, kind, nodes, edges, style, savedKey, fitPending } = latest.current;
     const open = project.current;
     const file = toDiagramFile(name, kind, nodes, edges, style);
     const key = diagramHash(file);
@@ -1231,8 +1241,9 @@ function Editor({ start }: { start: Start }) {
   };
 
   /** Adds tables to the diagram (or replaces its content), arranged and in the current theme. */
-  const onImport = (result: { nodes: AppNode[]; edges: AppEdge[] } & Partial<Pick<ImportResult, 'updated'>>, mode: ImportOptions['mode']) => {
+  const onImport = (result: { nodes: AppNode[]; edges: AppEdge[] } & Partial<Pick<ImportResult, 'updated'>>, mode: ImportOptions['mode'], writtenFor?: Dialect) => {
     checkpoint();
+    if (writtenFor && writtenFor !== dialect) setStyle((s) => ({ ...s, dialect: writtenFor }));
     let imported = layoutTables(result.nodes, result.edges, style.fontSize);
     if (theme.id !== 'classic') imported = imported.map((n) => themeNode(n, theme));
     if (mode === 'add' && nodes.length) {
@@ -1248,6 +1259,36 @@ function Editor({ start }: { start: Start }) {
     setEdges(orientEdges(allNodes, allEdges, style.fontSize));
     setShowImport(false);
     setFitPending(true);
+  };
+
+  /** Writes the types and default values of every table for another database. */
+  const changeDialect = (next: Dialect) => {
+    checkpoint();
+    const converted = convertTables(tables, relations, dialect, next);
+    const byId = new Map<string, AppNode>(converted.nodes.map((n) => [n.id, n]));
+    setNodes((nds) => nds.map((n) => byId.get(n.id) ?? n));
+    setStyle((s) => ({ ...s, dialect: next }));
+    if (converted.warnings.length) alert(`Revisa estos campos:\n\n${converted.warnings.slice(0, 15).join('\n')}${converted.warnings.length > 15 ? `\n… y ${converted.warnings.length - 15} más` : ''}`);
+  };
+
+  /** Opens each diagram in a tab of its own; the first one stays in front. */
+  const openAll = (files: DiagramFile[]) => {
+    const names = [...shownTabs];
+    const named = files.map((file) => {
+      const free = { ...file, name: freeName(file.name, names) };
+      names.push({ ...names[0], name: free.name });
+      return free;
+    });
+    let first = '';
+    for (const file of named) {
+      loadDiagram(file);
+      first ||= project.current.id;
+    }
+    void activate(first);
+  };
+  const onMermaidRead = (files: DiagramFile[]) => {
+    setShowMermaid(false);
+    openAll(files);
   };
 
   const onImageRead = (file: DiagramFile, mode: 'new' | 'add') => {
@@ -1467,13 +1508,19 @@ function Editor({ start }: { start: Start }) {
   const onOpenFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (file) await openText(() => file.text());
+    if (file) await openText(() => file.text(), file.name);
   };
 
   /** Opens a diagram; with `fileLink`, saving will write to that same file. */
-  const openText = async (read: () => Promise<string>, fileLink?: FileLink) => {
+  const openText = async (read: () => Promise<string>, fileName: string, fileLink?: FileLink) => {
     try {
-      const opened = parseDiagramFile(await read());
+      const { files, warnings, own } = await openAny(await read(), fileName);
+      if (!own) {
+        openAll(files);
+        if (warnings.length) alert(`Se abrió, con estas diferencias:\n\n${warnings.slice(0, 12).join('\n')}`);
+        return;
+      }
+      const [opened] = files;
       persist();
       // Opening the same file again continues its project instead of adding another copy to the list.
       const key = diagramHash(opened);
@@ -1497,7 +1544,7 @@ function Editor({ start }: { start: Start }) {
     }
     try {
       const picked = await pickFileToOpen();
-      if (picked) await openText(async () => picked.text, picked.link);
+      if (picked) await openText(async () => picked.text, picked.name, picked.link);
     } catch {
       alert('No se pudo leer el archivo.');
     }
@@ -1582,8 +1629,10 @@ function Editor({ start }: { start: Start }) {
         'sep',
         { label: 'Convertir imagen en diagrama…', onClick: () => setShowImage(true) },
         { label: 'Importar tabla de datos…', onClick: importTable },
+        { label: 'Importar Mermaid…', onClick: () => setShowMermaid(true) },
         isEr && { label: 'Importar SQL…', onClick: () => setShowImport(true) },
-        isEr && { label: 'Generar SQL Oracle…', onClick: () => setShowDdl(true) },
+        isEr && { label: 'Generar SQL…', onClick: () => setShowDdl(true) },
+        isEr && { label: 'Comparar versiones…', onClick: () => setComparing(toDiagramFile(name, kind, nodes, edges, style)), disabled: !tables.length },
         'sep',
         { label: 'Exportar…', onClick: onExport, disabled: !nodes.length },
       ],
@@ -1681,7 +1730,7 @@ function Editor({ start }: { start: Start }) {
     'sep',
     kind === 'tables' && { icon: 'import', title: 'Importar una tabla de Excel, Word o CSV', label: 'Importar tabla', onClick: importTable },
     isEr && { icon: 'import', title: 'Importar SQL', label: 'Importar SQL', onClick: () => setShowImport(true) },
-    isEr && { icon: 'database', title: 'Generar SQL Oracle', label: 'SQL Oracle', onClick: () => setShowDdl(true) },
+    isEr && { icon: 'database', title: 'Generar SQL', label: 'Generar SQL', onClick: () => setShowDdl(true) },
     { icon: 'image', title: 'Convertir la imagen de una tabla o de un diagrama ER o de flujo', label: 'Desde imagen', onClick: () => setShowImage(true) },
     { icon: 'export', title: 'Exportar a PNG, PDF, JPEG, SVG, WebP, HTML, XML o JSON', label: 'Exportar', onClick: onExport, disabled: !nodes.length },
     'spacer',
@@ -1715,7 +1764,7 @@ function Editor({ start }: { start: Start }) {
         tools={tools}
       />
       <TabBar tabs={shownTabs} activeId={activeId} onSelect={activate} onClose={closeTab} onNew={() => setShowNew(true)} />
-      <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={onOpenFile} />
+      <input ref={fileInput} type="file" accept={OPEN_EXTENSIONS.join(',')} hidden onChange={onOpenFile} />
 
       <div className="workspace">
         {showLeft && <Sidebar kind={kind} style={style} onStyleChange={(p) => setStyle((s) => ({ ...s, ...p }))} onTheme={applyTheme} onAdd={addInCenter}
@@ -1809,6 +1858,8 @@ function Editor({ start }: { start: Start }) {
             lookTools={lookTools}
             tools={formatTools}
             edgeColor={style.edgeColor}
+            dialect={dialect}
+            onDialectChange={changeDialect}
           />
         ) : (
           <ElementPanel
@@ -1834,8 +1885,10 @@ function Editor({ start }: { start: Start }) {
         )}
       </div>
 
-      {showDdl && <DdlDialog diagramName={name} nodes={tables} edges={relations} onClose={closeDdl} />}
-      {showImport && <ImportDialog existing={tables} relations={relations} onImport={onImport} onClose={closeImport} />}
+      {showDdl && <DdlDialog diagramName={name} nodes={tables} edges={relations} dialect={dialect} onClose={closeDdl} />}
+      {comparing && <CompareDialog file={comparing} currentId={activeId} onClose={closeCompare} />}
+      {showMermaid && <MermaidDialog onOpen={onMermaidRead} onClose={closeMermaid} />}
+      {showImport && <ImportDialog existing={tables} relations={relations} dialect={dialect} onImport={onImport} onClose={closeImport} />}
       {showShortcuts && <ShortcutsDialog onClose={closeShortcuts} />}
       {showNew && <NewDiagramDialog current={kind} onCreate={onCreate} onClose={closeNew} />}
       {showRecent && (

@@ -5,7 +5,7 @@ import { themeNode } from './themes';
 import { newId, type AppEdge, type AppNode, type ShapeNode, type Theme } from './types';
 
 /** Colors of the main branches, in order. */
-const BRANCHES: [fill: string, stroke: string][] = [
+export const BRANCHES: [fill: string, stroke: string][] = [
   ['#dbeafe', '#2563eb'],
   ['#dcfce7', '#16a34a'],
   ['#ffedd5', '#ea580c'],

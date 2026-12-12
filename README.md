@@ -1,6 +1,8 @@
 # ER Designer
 
-Editor de diagramas en el navegador: entidad-relación (con SQL de Oracle), diagramas de flujo, procesos con carriles (BPMN básico), UML (clases, casos de uso, actividad, estados y secuencia), arquitectura, modelo C4, mapas mentales, planes de trabajo (Gantt) y tablas de datos para documentos. Arrastras los elementos, los acomodas, cambias fuentes y colores y exportas el diagrama a ocho formatos.
+Editor de diagramas en el navegador: entidad-relación (con SQL de Oracle, PostgreSQL, MySQL y SQL Server), diagramas de flujo, procesos con carriles (BPMN básico), UML (clases, casos de uso, actividad, estados y secuencia), arquitectura, modelo C4, mapas mentales, planes de trabajo (Gantt) y tablas de datos para documentos. Arrastras los elementos, los acomodas, cambias fuentes y colores y exportas el diagrama a nueve formatos. También abre archivos de draw.io y diagramas escritos en Mermaid.
+
+**Úsalo en línea:** <https://javiermendoza12345.github.io/er-designer-app/>. No pide cuenta: los diagramas se guardan en el navegador de cada quien y no se envían a ningún servidor.
 
 ![Diagrama entidad-relación de una tienda en ER Designer, con el panel Estilo abierto](docs/img/entidad-relacion.png)
 
@@ -18,11 +20,13 @@ Editor de diagramas en el navegador: entidad-relación (con SQL de Oracle), diag
 | **Arquitectura** | **Mapa mental** |
 | [![Diagrama de arquitectura con servicios, cola, caché y base de datos dentro de un ambiente](docs/img/arquitectura.png)](docs/img/arquitectura.png) | [![Mapa mental con cinco ramas de colores](docs/img/mapa-mental.png)](docs/img/mapa-mental.png) |
 
-## Uso diario (sin servidor)
+## Uso sin conexión
 
 Abre `dist/index.html` con doble clic. Es un solo archivo con todo incluido, así que puedes copiarlo a cualquier carpeta o equipo.
 
 El archivo ya compilado está en el repositorio: descarga [`dist/index.html`](dist/index.html) (en GitHub, botón *Download raw file*) y ábrelo, sin instalar nada. Después de cambiar el código, ejecuta `npm run build` y sube también el `dist/index.html` nuevo para que siga al día.
+
+La versión en línea se publica sola con cada cambio en `main` ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)): instala, prueba, compila y sube `dist`. En una copia propia del repositorio hay que activarla una vez en *Settings → Pages → Source: GitHub Actions*. Los diagramas de la versión en línea y los del archivo local se guardan por separado; para pasarlos de una a otro usa el `.json`.
 
 ## Desarrollo
 
@@ -39,8 +43,8 @@ npm test           # pruebas automáticas (vitest)
 
 ### Barra superior
 
-- **Menús:** *Archivo* (nuevo, abrir, guardar, guardar como, importar SQL y generar SQL Oracle en ER, proyectos recientes, convertir una imagen, importar una tabla de datos, exportar), *Editar* (deshacer, rehacer, cortar, copiar, pegar, duplicar, eliminar, seleccionar todo, buscar), *Vista* (zoom, ajustar vista, mostrar u ocultar paneles, minimapa, cuadrícula y leyenda), *Organizar* (ordenar automáticamente, traer al frente, enviar al fondo, alinear y distribuir) y *Ayuda* (atajos de teclado y manual).
-- **Barra de iconos:** zoom en porcentaje, acercar, alejar y ajustar; deshacer y rehacer; eliminar, duplicar, traer al frente y enviar al fondo; alinear y ordenar; encoger o expandir todas las tablas; importar SQL, SQL Oracle, Desde imagen y Exportar. A la derecha, dos botones muestran u ocultan los paneles laterales. Los iconos se desactivan cuando no aplican (por ejemplo, alinear necesita 2 elementos seleccionados y distribuir 3).
+- **Menús:** *Archivo* (nuevo, abrir, guardar, guardar como, proyectos recientes, convertir una imagen, importar una tabla de datos o un diagrama de Mermaid, exportar y, en ER, importar SQL, generar SQL y comparar versiones), *Editar* (deshacer, rehacer, cortar, copiar, pegar, duplicar, eliminar, seleccionar todo, buscar), *Vista* (zoom, ajustar vista, mostrar u ocultar paneles, minimapa, cuadrícula y leyenda), *Organizar* (ordenar automáticamente, traer al frente, enviar al fondo, alinear y distribuir) y *Ayuda* (atajos de teclado y manual).
+- **Barra de iconos:** zoom en porcentaje, acercar, alejar y ajustar; deshacer y rehacer; eliminar, duplicar, traer al frente y enviar al fondo; alinear y ordenar; encoger o expandir todas las tablas; importar SQL, generar SQL, Desde imagen y Exportar. A la derecha, dos botones muestran u ocultan los paneles laterales. Los iconos se desactivan cuando no aplican (por ejemplo, alinear necesita 2 elementos seleccionados y distribuir 3).
 - **Nombre y tipo:** el nombre del diagrama se edita directamente en la barra azul, junto al tipo de diagrama.
 - **Cambios sin guardar:** si el diagrama cambió desde la última vez que lo guardaste (o abriste) como `.json`, aparece el aviso *Cambios sin guardar*; un clic sobre él lo guarda. El guardado automático en el navegador sigue funcionando aparte.
 - **Guardar en el mismo archivo (Chrome y Edge):** la primera vez, `Ctrl+S` pregunta dónde guardar; después escribe en ese mismo `.json`, sin descargar copias. También funciona con los archivos abiertos con `Ctrl+O` y al volver a un proyecto reciente. El navegador pide permiso para editar el archivo, normalmente una vez por sesión. Si el archivo cambió fuera del editor, pregunta antes de reemplazarlo. `Ctrl+Shift+S` (*Guardar como…*) guarda en otro archivo. En otros navegadores se descarga una copia, como antes.
@@ -51,7 +55,9 @@ npm test           # pruebas automáticas (vitest)
 - **Panel derecho en tres pestañas:** al seleccionar una nota, tabla, figura, clase, participante o línea aparecen *Estilo* (colores listos, relleno, gradiente, borde, grosor, opacidad, sombra, copiar y pegar estilo, borrar formato), *Texto* (contenido, fuente, tamaño, negrita, cursiva, subrayado, alineación y espacio) y *Organizar* (orden, tamaño, posición, rotación, voltear, alinear, agrupar y bloquear). Muestra solo lo que aplica a cada elemento: gradiente, rotación y alineación del texto son de las figuras. Con varios seleccionados, los cambios se aplican a todos.
 - **Agrupar y bloquear:** los elementos agrupados se seleccionan y se mueven juntos. Uno bloqueado no se mueve, no cambia de tamaño y no se borra hasta desbloquearlo.
 - **Bordes y aspecto de cada tabla:** en la pestaña *Estilo* del panel derecho, para tablas ER y tablas de datos: líneas interiores, tipo y grosor de línea, borde exterior, esquinas, espacio, alineación del encabezado y colores. También se puede aplicar un tema a una sola tabla, usar su aspecto en todas, guardarlo como tema o quitarlo. Los estilos incluidos cambian los colores y respetan los bordes personalizados; un tema propio reemplaza todo.
-- **Exportar:** PNG, JPEG, WebP, SVG, PDF (una página, tamaño de papel y orientación a elegir), HTML, XML de draw.io (editable en diagrams.net) y JSON. Con vista previa, escala de 1× a 4×, fondo transparente y *solo la selección*. El SVG usa HTML incrustado: se ve bien en navegadores, pero puede no verse en Word o Inkscape; ahí conviene PNG.
+- **Exportar:** PNG, JPEG, WebP, SVG, PDF (una página, tamaño de papel y orientación a elegir), HTML, XML de draw.io (editable en diagrams.net), Mermaid y JSON. Con vista previa, escala de 1× a 4×, fondo transparente y *solo la selección*. El SVG usa HTML incrustado: se ve bien en navegadores, pero puede no verse en Word o Inkscape; ahí conviene PNG.
+- **Abrir archivos de draw.io:** *Archivo → Abrir…* lee `.drawio`, `.xml` y los `.svg` que draw.io guarda con el diagrama dentro. Cada página se abre en su pestaña y el tipo de diagrama se reconoce solo. Conserva posiciones, textos, colores, líneas, contenedores y tablas con sus columnas. Los íconos e imágenes quedan como cajas con su nombre y las líneas que no unen dos elementos no se traen; un aviso dice qué cambió. El archivo original no se modifica: al guardar se crea un `.json`.
+- **Mermaid:** *Exportar → Mermaid* da el texto del diagrama, con *Copiar para README* para pegarlo en un documento de GitHub, GitLab o Notion, que lo dibujan solos. *Archivo → Importar Mermaid…* (o abrir un `.mmd` o `.md`) hace lo contrario con los diagramas ER, de flujo, clases, estados, secuencia, mapa mental y Gantt; de un README toma todos sus bloques, cada uno en su pestaña. Mermaid decide las posiciones, así que no se conservan; para eso está el `.json`.
 - **Texto de las notas:** barra con negrita (`Ctrl+B`), cursiva (`Ctrl+I`), subrayado (`Ctrl+U`), tachado, listas con viñetas o numeradas (`Tab` cambia el nivel), color de letra, resaltado y cinco tamaños, sobre la nota o en el panel. El formato se ve mientras escribes. `Enter` agrega otra línea; `Ctrl+Enter` o un clic fuera termina. Se puede pegar texto con formato de otros programas. La nota crece si el texto no cabe. El formato sale en las imágenes, PDF, HTML y draw.io.
 - **Pestañas:** varios diagramas abiertos a la vez, de cualquier tipo, en la barra de pestañas. Cada una conserva su contenido, zoom e historial de deshacer; *Nuevo…*, *Abrir…* y los proyectos recientes se abren en una pestaña propia. Se cambia con un clic o `Alt+1` … `Alt+9`, y se cierra con la ✕ o el botón central del ratón (lo editado sigue en Proyectos recientes). Se puede copiar y pegar de una a otra. Al volver a abrir el editor aparecen las mismas pestañas, sin el historial de deshacer.
 - **Proyectos recientes:** cada proyecto se guarda solo mientras trabajas, en el navegador (IndexedDB, más un borrador inmediato en localStorage). Se recuperan en *Archivo → Proyectos recientes…* aunque se cierre el navegador o se apague el equipo; un apagón puede perder los últimos segundos. Viven en ese navegador y ese equipo: si se borran los datos del navegador, se pierden. Para conservarlos o moverlos, guarda el `.json`.
@@ -61,7 +67,7 @@ npm test           # pruebas automáticas (vitest)
 
 ### Tipos de diagrama
 
-**Nuevo…** pide el tipo de diagrama, con la opción de empezar con un ejemplo. La paleta de la izquierda muestra solo los elementos de ese tipo; Importar SQL y SQL Oracle solo aparecen en los diagramas ER.
+**Nuevo…** pide el tipo de diagrama, con la opción de empezar con un ejemplo. La paleta de la izquierda muestra solo los elementos de ese tipo; Importar SQL, Generar SQL y Comparar versiones solo aparecen en los diagramas ER.
 
 | Tipo | Elementos | Líneas |
 |---|---|---|
@@ -106,7 +112,8 @@ Tablas sencillas de filas y columnas para documentos. Tienen su propio tipo de d
 - **Tablas:** arrastra "Tabla" desde el panel izquierdo (o haz clic). Edita nombre, columnas, tipo, PK, FK y nulos en el panel derecho.
 - **Encoger y expandir:** el botón − / + del encabezado reduce la tabla a su título sin perder sus relaciones; en la barra de iconos se hace con todas a la vez. Se guarda en el archivo.
 - **Relaciones:** pasa el ratón sobre una tabla y arrastra desde el punto de una columna hasta otra columna. Por defecto se dibujan con **pata de gallo** y líneas grises: `||` en el lado «uno», `|<` en «uno o muchos», `o<` en «cero o muchos» y `o|` en «cero o uno». En **Estilo del diagrama → Relaciones** puedes cambiar a una línea azul con flecha hacia la tabla referenciada (la que tiene la PK); al cambiar, el color de las líneas cambia solo si no lo habías personalizado. En el panel derecho eliges la cardinalidad de cada lado y una etiqueta. Con flechas, la cardinalidad se escribe en cada extremo (`1`, `0..1`, `1..N`, `0..N`); se puede ocultar con *Mostrar cardinalidad*. Si la cardinalidad contradice la dirección de la FK (por ejemplo, «muchos» en el lado de la PK) o los dos lados son «muchos», el panel lo avisa; **⇄ Invertir** la corrige.
-- **Importar SQL:** pega un script de Oracle (o abre un `.sql`) y se genera el diagrama ya acomodado. Lee `CREATE TABLE` (columnas, tipos, `NOT NULL`, PK, FK en línea o como constraint), `ALTER TABLE … ADD` y `MODIFY`, y `COMMENT ON TABLE/COLUMN`; ignora secuencias, índices, `SELECT`, `ALTER SESSION`, bloques PL/SQL, etc. Las tablas referenciadas que no están en el script se crean punteadas como **externas** (no se generan en el SQL). Puedes reemplazar el diagrama o agregar al actual. Con **Agregar al diagrama actual**, un script que solo tiene `ALTER TABLE` se aplica a las tablas que ya están dibujadas: los campos nuevos quedan marcados en verde. Si la tabla no está en el diagrama, se dibuja como externa con solo las columnas que menciona el script.
+- **Base de datos:** cada diagrama es para Oracle, PostgreSQL, MySQL / MariaDB o SQL Server. Se elige en el panel derecho, sin nada seleccionado; al cambiarla, los tipos y los valores por defecto se convierten, con un aviso de los que conviene revisar. Las sugerencias de tipos son las de esa base. La casilla *Auto* marca las columnas que numera la base (`IDENTITY`, `AUTO_INCREMENT` o `SERIAL`).
+- **Importar SQL:** pega un script de cualquiera de esas bases (o abre un `.sql`) y se genera el diagrama ya acomodado. La base se detecta sola y se puede elegir a mano. Lee `CREATE TABLE` (columnas, tipos, `NOT NULL`, PK, FK en línea o como constraint), `ALTER TABLE … ADD` y `MODIFY`, y `COMMENT ON TABLE/COLUMN`; ignora secuencias, índices, `SELECT`, `ALTER SESSION`, bloques PL/SQL, etc. Las tablas referenciadas que no están en el script se crean punteadas como **externas** (no se generan en el SQL). Puedes reemplazar el diagrama o agregar al actual. Con **Agregar al diagrama actual**, un script que solo tiene `ALTER TABLE` se aplica a las tablas que ya están dibujadas: los campos nuevos quedan marcados en verde. Si la tabla no está en el diagrama, se dibuja como externa con solo las columnas que menciona el script.
 - **Líneas que no se enciman:** cuando varias relaciones cruzan el mismo espacio entre tablas, cada una baja por su propio carril vertical (separados 14 px), en el orden que produce menos cruces. Se recalcula al mover las tablas.
 - **Resaltado:** al pasar el ratón sobre una tabla (o seleccionarla) sus relaciones se pintan en azul y más gruesas, y las demás se atenúan; lo mismo al pasar sobre una línea. Así se ve de qué tabla a qué tabla va cada relación. No afecta a las imágenes exportadas.
 - **Restricciones:** el diagrama guarda el `DEFAULT` de cada columna, el nombre de la PK, los `UNIQUE` y `CHECK` de cada tabla, y en cada relación el nombre de la FK y su `ON DELETE` (CASCADE / SET NULL). Todo se lee al importar, se edita en el panel derecho y se escribe igual al generar el SQL. Las FK compuestas se guardan como varias líneas unidas y se generan como una sola constraint. Los nombres vacíos se generan automáticamente (`PK_`, `UK_`, `CK_`, `FK_`).
@@ -117,9 +124,10 @@ Tablas sencillas de filas y columnas para documentos. Tienen su propio tipo de d
 - **Leyenda:** debajo del diagrama aparece una leyenda con los colores que se usan (campo nuevo, campo por eliminar, tabla externa); también sale en las imágenes exportadas. Se oculta con *Mostrar leyenda de colores*.
 - **Estilo:** fuente y tamaño del diagrama, fuente propia por tabla, color de encabezado por tabla o para todas a la vez (**Aplicar a todas**), color de líneas y fondo, cuadrícula. Los diagramas guardados antes conservan sus colores de encabezado y de líneas.
 - **Archivos:** Guardar/Abrir en `.json` (el archivo guarda el tipo de diagrama; los `.json` anteriores se abren como ER). Además hay guardado automático en el navegador.
-- **SQL Oracle:** el botón "SQL Oracle" genera el script `CREATE TABLE` (con `NOT NULL` y `PRIMARY KEY`) más las llaves foráneas con `ALTER TABLE` al final. Opcionalmente agrega un esquema y bloques `DROP TABLE` que ignoran ORA-00942. Se puede copiar o descargar como `.sql`.
+- **Generar SQL:** el botón *Generar SQL* escribe el script para la base del diagrama, o para otra convirtiendo los tipos sin cambiar el diagrama. Contiene `CREATE TABLE` (con `NOT NULL` y `PRIMARY KEY`) más las llaves foráneas con `ALTER TABLE` al final. Opcionalmente agrega un esquema y `DROP TABLE` que no fallan si la tabla no existe. Se puede copiar o descargar como `.sql`.
   - Qué tabla es la padre en cada relación: la que **no** tiene la columna marcada como FK; si no hay marcas FK, la de la columna PK; si tampoco, el lado "uno" de la cardinalidad.
   - Avisa de relaciones muchos a muchos (requieren tabla intermedia), tipos distintos entre FK y PK, tablas sin PK, nombres repetidos, palabras reservadas, etc.
+- **Comparar versiones:** *Archivo → Comparar versiones…* compara el diagrama con un proyecto reciente, un `.json` guardado antes o el script `.sql` de la base. Muestra las tablas, columnas, restricciones y relaciones que cambiaron y genera el script `ALTER TABLE` para pasar de una versión a la otra (*⇄ Invertir* cambia el sentido). Lo que borra datos (`DROP TABLE`, `DROP COLUMN`) va como comentario hasta marcar *Incluir lo que borra datos*. Las columnas marcadas *Por eliminar* cuentan como eliminadas. El script no se ejecuta: revísalo y haz un respaldo antes de correrlo.
 - **Atajos:** `Supr`/`Retroceso` borra la selección, `Shift` + arrastrar selecciona varios elementos, la rueda del ratón hace zoom. `Ctrl+S` guarda, `Ctrl+Shift+S` guarda como, `Ctrl+O` abre, `Ctrl+F` busca, `Ctrl+D` duplica, `Ctrl+A` selecciona todo y `Ctrl+Shift+H` ajusta la vista. La lista completa está en **Ayuda → Atajos de teclado**.
 - **Deshacer y copiar:** `Ctrl+Z` deshace y `Ctrl+Y` (o `Ctrl+Shift+Z`) rehace, también con los botones de la barra de iconos o el menú **Editar** (hasta 100 pasos; se borran al abrir o crear otro diagrama). `Ctrl+C`, `Ctrl+X` y `Ctrl+V` copian, cortan y pegan los elementos seleccionados con las líneas entre ellos, en cualquier tipo de diagrama. Dentro de un campo de texto estos atajos actúan sobre el texto.
 
@@ -154,10 +162,12 @@ Tablas sencillas de filas y columnas para documentos. Tienen su propio tipo de d
 | `src/lanes.ts` | Carriles para que las relaciones paralelas no se encimen |
 | `src/TopBar.tsx` | Barra superior: menús, iconos y aviso de cambios sin guardar |
 | `src/ShortcutsDialog.tsx` | Ventana de atajos de teclado |
-| `src/sqlImport.ts` | Lector de scripts Oracle → tablas y relaciones |
+| `src/sqlImport.ts` | Lector de scripts SQL → tablas y relaciones |
+| `src/dialects.ts` | Diferencias entre las bases de datos: tipos, valores por defecto y nombres |
 | `src/ImportDialog.tsx` | Ventana de importar SQL |
 | `src/layout.ts` | Acomodo automático y lados de las líneas (todos los tipos) |
-| `src/ddl.ts` | Generador del script SQL de Oracle |
+| `src/ddl.ts` | Generador del script SQL de cada base |
+| `src/compare.ts`, `src/CompareDialog.tsx` | Comparación de dos versiones y su script `ALTER TABLE` |
 | `src/DdlDialog.tsx` | Ventana para ver, copiar y descargar el SQL |
 | `src/io.ts` | Guardar/abrir JSON (valida lo que se abre) y borrador automático |
 | `src/fileLinks.ts` | Guardar en el mismo archivo y recordar cuál es el de cada proyecto |
@@ -177,12 +187,16 @@ Tablas sencillas de filas y columnas para documentos. Tienen su propio tipo de d
 | `src/render.ts` | Convierte el lienzo en SVG o imagen |
 | `src/pdf.ts` | Genera el PDF |
 | `src/drawio.ts` | Genera el XML de draw.io |
+| `src/drawioImport.ts`, `src/drawioCells.ts`, `src/xml.ts` | Lectura de archivos de draw.io |
+| `src/mermaid.ts`, `src/mermaidFlow.ts` | Genera el texto de Mermaid |
+| `src/mermaidImport.ts`, `src/MermaidDialog.tsx` | Lectura de diagramas de Mermaid |
+| `src/openers.ts` | Reconoce el formato del archivo que se abre |
 | `src/ExportDialog.tsx` | Ventana de exportar |
 | `src/imageImport.ts` | Lectura de una imagen con la API de Claude |
 | `src/ImageDialog.tsx` | Ventana de convertir imagen |
 | `src/ErrorBoundary.tsx` | Pantalla de recuperación si algo falla |
-| `src/useRowOffsets.ts`, `src/useEscape.ts` | Utilidades de React |
-| `src/editor.test.ts`, `src/kinds.test.ts`, `src/dataTable.test.ts`, `src/themes.test.ts`, `src/tabs.test.ts`, `src/noteText.test.ts` | Pruebas automáticas |
+| `src/useRowOffsets.ts`, `src/useEscape.ts`, `src/useCopy.ts` | Utilidades de React |
+| `src/editor.test.ts`, `src/kinds.test.ts`, `src/dataTable.test.ts`, `src/themes.test.ts`, `src/tabs.test.ts`, `src/noteText.test.ts`, `src/dialects.test.ts`, `src/compare.test.ts`, `src/mermaid.test.ts`, `src/drawioImport.test.ts` | Pruebas automáticas |
 | `src/types.ts` | Tipos y valores por defecto |
 
 ## Licencia

@@ -1,10 +1,10 @@
 import { ArrangeTab, ColorField, CommonStyle, Inspector, LineStyle, Swatches, TextFormat, type FormatTools } from './Inspector';
+import { DIALECTS, DIALECT_LABELS, NEW_TYPES, TYPE_SUGGESTIONS, type Dialect } from './dialects';
 import TableLookSection, { type LookTools } from './TableLookSection';
 import {
   CARDINALITY_LABELS,
   COLUMN_STATUS_LABELS,
   type ColumnStatus,
-  TYPE_SUGGESTIONS,
   newColumn,
   newId,
   type Cardinality,
@@ -33,6 +33,10 @@ type Props = {
   tools: FormatTools;
   /** Color of the diagram's lines. */
   edgeColor: string;
+  /** Database the column types are written for. */
+  dialect: Dialect;
+  /** Writes the whole diagram for another database. */
+  onDialectChange: (dialect: Dialect) => void;
 };
 
 export default function PropertiesPanel(props: Props) {
@@ -47,6 +51,17 @@ export default function PropertiesPanel(props: Props) {
         <section>
           <h3>Propiedades</h3>
           <p className="hint">Selecciona una tabla o una relación para editarla.</p>
+          <label>
+            Base de datos
+            <select value={props.dialect} onChange={(e) => props.onDialectChange(e.target.value as Dialect)}>
+              {DIALECTS.map((d) => (
+                <option key={d} value={d}>
+                  {DIALECT_LABELS[d]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="hint">Al cambiarla, los tipos y los valores por defecto de las tablas se convierten a los de esa base. Se puede deshacer.</p>
           <p className="hint">
             Atajos: <kbd>Supr</kbd> borra lo seleccionado, <kbd>Shift</kbd> + arrastrar selecciona varios,
             rueda del ratón para zoom.
@@ -57,7 +72,7 @@ export default function PropertiesPanel(props: Props) {
   );
 }
 
-function TableProperties({ table, onTableChange, onColumnChange, onColumnRemoved, lookTools, tools }: Props & { table: TableNode }) {
+function TableProperties({ table, onTableChange, onColumnChange, onColumnRemoved, lookTools, tools, dialect }: Props & { table: TableNode }) {
   const { id, data } = table;
   const setData = (patch: Partial<TableData>) => onTableChange(id, patch);
   const setColumn = (colId: string, patch: Partial<Column>) => onColumnChange(id, colId, patch);
@@ -124,7 +139,7 @@ function TableProperties({ table, onTableChange, onColumnChange, onColumnRemoved
         Tabla externa (no se genera en el SQL)
       </label>
       <datalist id="type-list">
-        {TYPE_SUGGESTIONS.map((t) => (
+        {TYPE_SUGGESTIONS[dialect].map((t) => (
           <option key={t} value={t} />
         ))}
       </datalist>
@@ -170,6 +185,14 @@ function TableProperties({ table, onTableChange, onColumnChange, onColumnRemoved
                 />
                 Nulo
               </label>
+              <label className="check" title="Autonumérica: la base de datos pone el número (IDENTITY, AUTO_INCREMENT o SERIAL)">
+                <input
+                  type="checkbox"
+                  checked={!!col.identity}
+                  onChange={(e) => setColumn(col.id, e.target.checked ? { identity: true, nullable: false } : { identity: undefined })}
+                />
+                Auto
+              </label>
               <span className="spacer" />
               <button title="Subir" onClick={() => moveColumn(i, -1)} disabled={i === 0}>
                 ↑
@@ -186,7 +209,7 @@ function TableProperties({ table, onTableChange, onColumnChange, onColumnRemoved
                 className="column-comment default-input"
                 value={col.defaultValue ?? ''}
                 placeholder="DEFAULT"
-                title="Valor por defecto, tal como se escribe en SQL: SYSDATE, 0, 'A'…"
+                title="Valor por defecto, tal como se escribe en SQL: 0, 'A', CURRENT_TIMESTAMP…"
                 onChange={(e) => setColumn(col.id, { defaultValue: e.target.value })}
               />
               <input
@@ -212,7 +235,7 @@ function TableProperties({ table, onTableChange, onColumnChange, onColumnRemoved
           </div>
         ))}
       </div>
-      <button onClick={() => setData({ columns: [...data.columns, newColumn()] })}>+ Agregar columna</button>
+      <button onClick={() => setData({ columns: [...data.columns, newColumn(undefined, NEW_TYPES[dialect].text)] })}>+ Agregar columna</button>
 
       <ConstraintsEditor data={data} setData={setData} />
     </>

@@ -355,7 +355,7 @@ export function toDrawio(file: DiagramFile): string {
           data.shape === 'note' ? noteLabel(data, data.fontSize || style.fontSize) : C4_SHAPES.has(data.shape) ? c4Label(data.label) : htmlLabel(data.label),
           `${SHAPE_STYLES[data.shape] ?? ''}whiteSpace=wrap;html=1;${look}${common}fillColor=${(CONTAINER_SHAPES.has(data.shape) && data.shape !== 'lane') || format?.noFill ? 'none' : data.fill};${data.shape === 'lane' || data.shape === 'composite' ? 'swimlaneFillColor=none;' : ''}` +
             `strokeColor=${format?.noStroke ? 'none' : data.stroke};${shapeExtras(format)}${letters(format, ['package', 'zone', 'server', 'lane', 'composite', 'mindroot'].includes(data.shape))}fontColor=${data.textColor};${font(data.fontFamily, data.fontSize)}`,
-          geometry(x, y, size.width, Math.max(20, size.height - below)),
+          geometry(x, y, size.width, Math.max(data.shape === 'bar' ? 4 : 20, size.height - below)),
         );
         break;
       }

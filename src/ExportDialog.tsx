@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { escapeXml, toDrawio } from './drawio';
 import { downloadBlob, downloadJson, downloadText, safeFileName, toDiagramFile } from './io';
 import { legendItems } from './Legend';
+import { toMermaid, toReadme } from './mermaid';
 import { PAPERS, buildPdf, pageLayout, type Paper } from './pdf';
 import { canvasBlob, renderCanvas, renderSvg } from './render';
 import type { DiagramFile } from './types';
+import { useCopy } from './useCopy';
 import { useEscape } from './useEscape';
 
-type Format = 'png' | 'jpeg' | 'webp' | 'svg' | 'pdf' | 'html' | 'xml' | 'json';
+type Format = 'png' | 'jpeg' | 'webp' | 'svg' | 'pdf' | 'html' | 'xml' | 'mermaid' | 'json';
 
 const FORMATS: { id: Format; label: string; hint: string }[] = [
   { id: 'png', label: 'PNG', hint: 'Imagen nítida para documentos y correos.' },
@@ -17,6 +19,7 @@ const FORMATS: { id: Format; label: string; hint: string }[] = [
   { id: 'webp', label: 'WebP', hint: 'Imagen muy ligera para páginas web.' },
   { id: 'html', label: 'HTML', hint: 'Página con el diagrama; se abre en cualquier navegador.' },
   { id: 'xml', label: 'XML (draw.io)', hint: 'Se abre y se edita en draw.io / diagrams.net.' },
+  { id: 'mermaid', label: 'Mermaid', hint: 'Texto que GitHub, GitLab o Notion dibujan dentro de un documento. Las posiciones las decide Mermaid.' },
   { id: 'json', label: 'JSON', hint: 'El archivo de este editor: se vuelve a abrir con Archivo → Abrir.' },
 ];
 
@@ -40,6 +43,8 @@ export default function ExportDialog({ file, selectedIds, onClose }: Props) {
   const [preview, setPreview] = useState<{ url: string; width: number; height: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const textArea = useRef<HTMLTextAreaElement>(null);
+  const { copied, copy } = useCopy();
   useEscape(onClose);
 
   const part = useMemo<DiagramFile>(() => {
@@ -50,6 +55,9 @@ export default function ExportDialog({ file, selectedIds, onClose }: Props) {
       edges: file.edges.filter((e) => selectedIds.has(e.source) && selectedIds.has(e.target)),
     };
   }, [file, onlySelected, selectedIds]);
+
+  const mermaid = useMemo(() => (format === 'mermaid' ? toMermaid(part) : null), [format, part]);
+  const readme = mermaid ? toReadme(mermaid) : '';
 
   const canBeTransparent = format === 'png' || format === 'webp' || format === 'svg';
   const background = transparent && canBeTransparent ? null : file.style.background;
@@ -107,6 +115,11 @@ export default function ExportDialog({ file, selectedIds, onClose }: Props) {
         case 'xml':
           downloadText(toDrawio(part), `${name}.drawio`, 'application/xml');
           break;
+        case 'mermaid':
+          // Data tables only exist in the Markdown version.
+          if (mermaid?.tables) downloadText(readme, `${name}.md`, 'text/markdown');
+          else downloadText(mermaid?.code ?? '', `${name}.mmd`, 'text/plain');
+          break;
         case 'json':
           downloadJson(toDiagramFile(file.name, file.kind ?? 'er', part.nodes, part.edges, file.style));
           break;
@@ -141,7 +154,9 @@ export default function ExportDialog({ file, selectedIds, onClose }: Props) {
         <p className="hint">{info.hint}</p>
         <div className="export-body">
           <div className={`export-preview${background === null ? ' checkered' : ''}`}>
-            {!preview ? (
+            {mermaid ? (
+              <textarea ref={textArea} className="sql-output" readOnly value={readme} spellCheck={false} aria-label="Texto de Mermaid" />
+            ) : !preview ? (
               <span className="hint">Preparando vista previa…</span>
             ) : page ? (
               <svg viewBox={`0 0 ${page.page[0]} ${page.page[1]}`} className="export-page">
@@ -201,13 +216,26 @@ export default function ExportDialog({ file, selectedIds, onClose }: Props) {
                 )}
               </>
             )}
+            {mermaid && (
+              <>
+                <button className="primary" disabled={!readme} onClick={() => copy(readme, textArea.current)}>
+                  {copied ? '¡Copiado!' : 'Copiar para README'}
+                </button>
+                <p className="hint">Pégalo en un archivo .md. Para traerlo de vuelta usa Archivo → Importar Mermaid…</p>
+                {mermaid.warnings.map((w) => (
+                  <p key={w} className="warning-box">
+                    {w}
+                  </p>
+                ))}
+              </>
+            )}
             {message && <p className="warning-box">{message}</p>}
           </div>
         </div>
         <footer className="modal-footer">
           <span className="hint">{part.nodes.length} elementos</span>
           <button onClick={onClose}>Cerrar</button>
-          <button className="primary" disabled={busy || !part.nodes.length} onClick={run}>
+          <button className="primary" disabled={busy || !part.nodes.length || (!!mermaid && !readme)} onClick={run}>
             {busy ? 'Exportando…' : `Exportar ${info.label}`}
           </button>
         </footer>

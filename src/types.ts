@@ -1,4 +1,5 @@
 import type { Edge, Node } from '@xyflow/react';
+import { NEW_TYPES, type Dialect } from './dialects';
 
 /** Change marker for a column: highlighted green (new) or red (about to be removed). */
 export type ColumnStatus = 'normal' | 'new' | 'remove';
@@ -16,6 +17,8 @@ export type Column = {
   comment?: string;
   /** DEFAULT expression, as written in SQL (e.g. SYSDATE, 0, 'A'). */
   defaultValue?: string;
+  /** The database numbers the rows by itself (IDENTITY, AUTO_INCREMENT, SERIAL). */
+  identity?: boolean;
 };
 
 /** UNIQUE constraint: `columnIds` point to columns of the same table. */
@@ -145,6 +148,8 @@ export type Theme = {
 };
 
 export type DiagramStyle = {
+  /** Database the column types are written for; missing means Oracle. */
+  dialect?: Dialect;
   /** Optional so diagrams saved before this field existed still load (they get the default). */
   relationNotation?: RelationNotation;
   /** Arrow notation only: writes 1, 0..1, 1..N or 0..N at each end. */
@@ -462,20 +467,6 @@ export const FONT_SUGGESTIONS = [
   'Courier New',
 ];
 
-export const TYPE_SUGGESTIONS = [
-  'NUMBER',
-  'NUMBER(10)',
-  'NUMBER(12,2)',
-  'INTEGER',
-  'VARCHAR2(50)',
-  'VARCHAR2(255)',
-  'CHAR(1)',
-  'DATE',
-  'TIMESTAMP',
-  'CLOB',
-  'BLOB',
-];
-
 export const DEFAULT_STYLE: DiagramStyle = {
   fontFamily: 'Segoe UI',
   fontSize: 13,
@@ -491,18 +482,18 @@ export function newId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
 
-export function newColumn(name = 'columna', type = 'VARCHAR2(50)'): Column {
+export function newColumn(name = 'columna', type = NEW_TYPES.oracle.text): Column {
   return { id: newId('c'), name, type, pk: false, fk: false, nullable: true };
 }
 
-export function newTable(position: { x: number; y: number }, name = 'NUEVA_TABLA'): TableNode {
+export function newTable(position: { x: number; y: number }, name = 'NUEVA_TABLA', dialect: Dialect = 'oracle'): TableNode {
   return {
     id: newId('t'),
     type: 'table',
     position,
     data: {
       name,
-      columns: [{ ...newColumn('ID', 'NUMBER'), pk: true, nullable: false }],
+      columns: [{ ...newColumn('ID', NEW_TYPES[dialect].key), pk: true, nullable: false }],
       headerColor: TABLE_HEADER_COLOR,
       headerTextColor: '#ffffff',
       fontFamily: '',

@@ -1,11 +1,12 @@
 /**
- * Reads an Oracle DDL script and turns it into diagram tables and relations.
- * Understands CREATE TABLE (columns, DEFAULT, inline and table constraints: PRIMARY KEY,
- * UNIQUE, CHECK, FOREIGN KEY ... ON DELETE), ALTER TABLE ... ADD (columns and constraints) and MODIFY,
- * and COMMENT ON TABLE/COLUMN. A script may alter tables it does not create: those changes go to the diagram's tables. Everything else (sequences, indexes, ALTER SESSION, SELECT,
- * PL/SQL blocks, ...) is counted and ignored.
+ * Reads a DDL script (Oracle, PostgreSQL, MySQL or SQL Server) and turns it into diagram tables and relations.
+ * Understands CREATE TABLE (columns, DEFAULT, numbered columns, inline and table constraints: PRIMARY KEY,
+ * UNIQUE, CHECK, FOREIGN KEY ... ON DELETE), ALTER TABLE ... ADD (columns and constraints) and MODIFY / ALTER COLUMN,
+ * and comments on tables and columns. A script may alter tables it does not create: those changes go to the diagram's
+ * tables. Everything else (sequences, indexes, SELECT, procedures, ...) is counted and ignored.
  */
 import { pairKey } from './ddl';
+import { convertDefault, convertType, serialType, unwrap, type Dialect } from './dialects';
 import {
   newId,
   TABLE_HEADER_COLOR,
@@ -27,22 +28,45 @@ type Token = {
   start: number;
   end: number;
   source: string;
+  /** It is the first one of its line. */
+  first: boolean;
 };
 
 const WORD = /[A-Za-z_][\w$#]*/y;
 const NUMBER = /\d+(?:\.\d+)?/y;
 
-function tokenize(sql: string): Token[] {
+const DOLLAR_QUOTE = /\$(?:[A-Za-z_]\w*)?\$/y;
+const GO = /GO[ \t]*(?:\d+[ \t]*)?(?=\r?\n|$)/iy;
+
+function tokenize(sql: string, dialect: Dialect): Token[] {
   const tokens: Token[] = [];
-  const push = (kind: Token['kind'], value: string, start: number, end: number) =>
-    tokens.push({ kind, value, start, end, source: sql });
   let i = 0;
   let atLineStart = true;
+  let first = true;
+  const push = (kind: Token['kind'], value: string, start: number, end: number) => {
+    tokens.push({ kind, value, start, end, source: sql, first });
+    first = false;
+  };
+  /** A name between quotes; its closing quote, doubled, is part of the name. */
+  const quotedName = (close: string) => {
+    let end = i + 1;
+    let text = '';
+    while (end < sql.length) {
+      if (sql[end] === close) {
+        if (sql[end + 1] !== close) break;
+        end++;
+      }
+      text += sql[end++];
+    }
+    push('quoted', text, i, Math.min(end + 1, sql.length));
+    i = end + 1;
+  };
 
   while (i < sql.length) {
     const c = sql[i];
     if (c === '\n') {
       atLineStart = true;
+      first = true;
       i++;
       continue;
     }
@@ -50,7 +74,7 @@ function tokenize(sql: string): Token[] {
       i++;
       continue;
     }
-    if (c === '-' && sql[i + 1] === '-') {
+    if ((c === '-' && sql[i + 1] === '-') || (c === '#' && dialect === 'mysql')) {
       while (i < sql.length && sql[i] !== '\n') i++;
       continue;
     }
@@ -69,7 +93,30 @@ function tokenize(sql: string): Token[] {
         continue;
       }
     }
+    // GO, alone on its line, sends what is above it (SQL Server).
+    if (dialect === 'sqlserver' && atLineStart && /g/i.test(c)) {
+      GO.lastIndex = i;
+      const go = GO.exec(sql);
+      if (go) {
+        push('punct', ';', i, i + 2);
+        i += go[0].length;
+        continue;
+      }
+    }
     atLineStart = false;
+
+    // $$ ... $$ or $tag$ ... $tag$: the body of a function (PostgreSQL).
+    if (c === '$' && dialect === 'postgres') {
+      DOLLAR_QUOTE.lastIndex = i;
+      const tag = DOLLAR_QUOTE.exec(sql)?.[0];
+      if (tag) {
+        const end = sql.indexOf(tag, i + tag.length);
+        const stop = end < 0 ? sql.length : end + tag.length;
+        push('string', sql.slice(i + tag.length, end < 0 ? sql.length : end), i, stop);
+        i = stop;
+        continue;
+      }
+    }
 
     if (c === "'") {
       let j = i + 1;
@@ -83,17 +130,20 @@ function tokenize(sql: string): Token[] {
           }
           break;
         }
+        // In MySQL a backslash makes the next character part of the text, even a quote.
+        if (dialect === 'mysql' && sql[j] === '\\' && j + 1 < sql.length) j++;
         text += sql[j++];
       }
       push('string', text, i, Math.min(j + 1, sql.length));
       i = j + 1;
       continue;
     }
-    if (c === '"') {
-      const end = sql.indexOf('"', i + 1);
-      const stop = end < 0 ? sql.length : end;
-      push('quoted', sql.slice(i + 1, stop), i, Math.min(stop + 1, sql.length));
-      i = stop + 1;
+    if (c === '"' || (c === '`' && dialect === 'mysql')) {
+      quotedName(c);
+      continue;
+    }
+    if (c === '[' && dialect === 'sqlserver') {
+      quotedName(']');
       continue;
     }
     WORD.lastIndex = i;
@@ -116,17 +166,26 @@ function tokenize(sql: string): Token[] {
   return tokens;
 }
 
-function splitStatements(tokens: Token[]): Token[][] {
+/** In SQL Server the ";" is optional: these words at the start of a line begin another statement. */
+const STARTS = new Set(['CREATE', 'ALTER', 'EXEC', 'EXECUTE', 'INSERT', 'USE', 'PRINT', 'IF', 'DECLARE']);
+
+function splitStatements(tokens: Token[], dialect: Dialect): Token[][] {
   const statements: Token[][] = [];
   let current: Token[] = [];
-  for (const token of tokens) {
-    if (token.kind === 'punct' && token.value === ';') {
+  let depth = 0;
+  tokens.forEach((token, i) => {
+    const starts =
+      dialect === 'sqlserver' && token.first && depth <= 0 && token.kind === 'word' && STARTS.has(token.value.toUpperCase()) && tokens[i + 1]?.value.toUpperCase() !== 'COLUMN';
+    if (token.kind === 'punct' && token.value === '(') depth++;
+    if (token.kind === 'punct' && token.value === ')') depth--;
+    const ends = token.kind === 'punct' && token.value === ';';
+    if (ends || starts) {
       if (current.length) statements.push(current);
       current = [];
-    } else {
-      current.push(token);
+      depth = 0;
     }
-  }
+    if (!ends) current.push(token);
+  });
   if (current.length) statements.push(current);
   return statements;
 }
@@ -145,7 +204,10 @@ function sourceText(tokens: Token[]): string {
 
 class Cursor {
   i = 0;
-  constructor(readonly tokens: Token[]) {}
+  constructor(
+    readonly tokens: Token[],
+    readonly dialect: Dialect,
+  ) {}
 
   peek(offset = 0): Token | undefined {
     return this.tokens[this.i + offset];
@@ -166,13 +228,20 @@ class Cursor {
     this.i++;
     return true;
   }
-  /** Reads `name`, `schema.name` or `"Quoted"`; returns every dotted part, normalized. */
+  /** Accepts several words in a row, or none. */
+  acceptWords(...list: string[]): boolean {
+    if (!list.every((word, k) => this.isWord(word, k))) return false;
+    this.i += list.length;
+    return true;
+  }
+  /** Reads `name`, `schema.name` or `"Quoted"`; returns every dotted part, as the database keeps it. */
   readName(): string[] {
     const parts: string[] = [];
     for (;;) {
       const t = this.peek();
       if (!t || (t.kind !== 'word' && t.kind !== 'quoted')) break;
-      parts.push(t.kind === 'quoted' ? t.value : t.value.toUpperCase());
+      const word = this.dialect === 'oracle' ? t.value.toUpperCase() : this.dialect === 'postgres' ? t.value.toLowerCase() : t.value;
+      parts.push(t.kind === 'quoted' ? t.value : word);
       this.i++;
       if (!this.isPunct('.')) break;
       this.i++;
@@ -199,7 +268,7 @@ class Cursor {
   /** Reads `(A, B, "c")` as a list of names. */
   readNameList(): string[] {
     return splitTopLevel(this.readGroup())
-      .map((item) => new Cursor(item).readName().at(-1))
+      .map((item) => new Cursor(item, this.dialect).readName().at(-1))
       .filter((n): n is string => !!n);
   }
 }
@@ -235,6 +304,9 @@ type ParsedColumn = {
   pk: boolean;
   defaultValue?: string;
   comment?: string;
+  identity?: boolean;
+  /** DROP DEFAULT: there is no default any more. */
+  dropDefault?: boolean;
 };
 type ParsedTable = {
   name: string;
@@ -265,6 +337,7 @@ export type ParsedScript = {
   foreignKeys: ParsedForeignKey[];
   ignored: Record<string, number>;
   warnings: string[];
+  dialect: Dialect;
 };
 
 const COLUMN_STOP = new Set([
@@ -286,9 +359,27 @@ const COLUMN_STOP = new Set([
   'AS',
   'SORT',
 ]);
+/** More words that end the type, once it has started, in the other databases. */
+const TYPE_STOP: Partial<Record<Dialect, Set<string>>> = {
+  postgres: new Set(['STORAGE', 'COMPRESSION', 'DEFERRABLE']),
+  mysql: new Set(['AUTO_INCREMENT', 'COMMENT', 'CHARACTER', 'CHARSET', 'ON', 'KEY', 'STORED', 'VIRTUAL', 'FIRST', 'AFTER', 'COLUMN_FORMAT', 'STORAGE', 'SERIAL']),
+  sqlserver: new Set(['IDENTITY', 'ROWGUIDCOL', 'SPARSE', 'PERSISTED', 'FILESTREAM', 'MASKED', 'WITH', 'INDEX']),
+};
 /** Words that end a DEFAULT expression. */
-const DEFAULT_STOP = new Set(['NOT', 'NULL', 'CONSTRAINT', 'PRIMARY', 'REFERENCES', 'UNIQUE', 'CHECK', 'ENABLE', 'DISABLE']);
+const DEFAULT_STOP = new Set([
+  ...['NOT', 'NULL', 'CONSTRAINT', 'PRIMARY', 'REFERENCES', 'UNIQUE', 'CHECK', 'ENABLE', 'DISABLE'],
+  ...['COMMENT', 'ON', 'AUTO_INCREMENT', 'COLLATE', 'GENERATED', 'IDENTITY', 'KEY', 'FIRST', 'AFTER', 'ROWGUIDCOL'],
+]);
 const CONSTRAINT_START = new Set(['CONSTRAINT', 'PRIMARY', 'UNIQUE', 'FOREIGN', 'CHECK']);
+/** Indexes and other parts of a CREATE TABLE that are not drawn. */
+const NOT_DRAWN: Partial<Record<Dialect, Set<string>>> = {
+  postgres: new Set(['EXCLUDE', 'LIKE']),
+  mysql: new Set(['KEY', 'INDEX', 'FULLTEXT', 'SPATIAL']),
+  sqlserver: new Set(['INDEX', 'PERIOD']),
+};
+/** The words of a list in capital letters; what is not a word, empty. */
+const wordsOf = (tokens: Token[]) => tokens.map((t) => (t.kind === 'word' ? t.value.toUpperCase() : ''));
+const startsWith = (item: Token[], set: Set<string> | undefined) => item[0]?.kind === 'word' && !!set?.has(item[0].value.toUpperCase());
 
 /** Joins type tokens back into text: NUMBER(12,2), VARCHAR2(50 CHAR), TIMESTAMP(6) WITH TIME ZONE. */
 function joinType(tokens: { kind: Token['kind']; value: string }[]): string {
@@ -297,20 +388,52 @@ function joinType(tokens: { kind: Token['kind']; value: string }[]): string {
     const prev = tokens[idx - 1];
     // Space between two words/numbers, and after ")" before a word; never around other punctuation.
     const space = !!prev && t.kind !== 'punct' && (prev.kind !== 'punct' || prev.value === ')');
-    text += (space ? ' ' : '') + (t.kind === 'quoted' ? `"${t.value}"` : t.value);
+    // The values of an ENUM keep their letters.
+    const part = t.kind === 'string' ? `'${t.value.replace(/'/g, "''")}'` : t.kind === 'quoted' ? `"${t.value}"` : t.value.toUpperCase();
+    text += (space ? ' ' : '') + part;
   });
-  return text.toUpperCase();
+  return text;
 }
 
-function readOnDelete(cur: Cursor): OnDeleteAction {
-  if (!(cur.isWord('ON') && cur.isWord('DELETE', 1))) return '';
-  cur.i += 2;
-  if (cur.acceptWord('CASCADE')) return 'CASCADE';
-  if (cur.isWord('SET') && cur.isWord('NULL', 1)) {
-    cur.i += 2;
-    return 'SET NULL';
+/** The usual short name of a type: CHARACTER VARYING(50) → VARCHAR(50), INT(11) → INT. */
+function shortType(type: string, dialect: Dialect): string {
+  if (dialect === 'postgres') {
+    return type
+      .replace(/^(?:PG_CATALOG|PUBLIC)\./, '')
+      .replace(/^CHARACTER VARYING/, 'VARCHAR')
+      .replace(/^CHARACTER\b/, 'CHAR')
+      .replace(/ WITHOUT TIME ZONE$/, '');
   }
-  return '';
+  // The size of a whole number is only how wide it is shown, except in TINYINT(1), which is a yes or no.
+  if (dialect === 'mysql') return type.replace(/^((?:SMALL|MEDIUM|BIG)?INT|INTEGER)\(\d+\)/, '$1').replace(/^TINYINT\((?!1\))\d+\)/, 'TINYINT');
+  return type;
+}
+
+/** What happens with the rows that reference a deleted one; ON UPDATE and MATCH are read and left out. */
+function readOnDelete(cur: Cursor): OnDeleteAction {
+  let action: OnDeleteAction = '';
+  for (;;) {
+    if (cur.acceptWord('MATCH')) {
+      cur.i++;
+      continue;
+    }
+    const deletes = cur.acceptWords('ON', 'DELETE');
+    if (!deletes && !cur.acceptWords('ON', 'UPDATE')) return action;
+    let read: OnDeleteAction = '';
+    if (cur.acceptWord('CASCADE')) read = 'CASCADE';
+    else if (cur.acceptWords('SET', 'NULL')) read = 'SET NULL';
+    else if (!cur.acceptWords('NO', 'ACTION') && !cur.acceptWords('SET', 'DEFAULT')) cur.acceptWord('RESTRICT');
+    if (deletes) action = read;
+  }
+}
+
+/** Names are compared without looking at capital letters, which most databases ignore. */
+const key = (name: string) => name.trim().toUpperCase();
+const findColumn = <C extends { name: string }>(columns: C[], name: string) => columns.find((c) => key(c.name) === key(name));
+
+/** PRIMARY KEY CLUSTERED (...), PRIMARY KEY USING BTREE (...): moves to the list of columns. */
+function skipToColumns(cur: Cursor): void {
+  while (!cur.done() && !cur.isPunct('(')) cur.i++;
 }
 
 /** Parses one constraint (table level, or inline after a column when `column` is given). */
@@ -331,9 +454,10 @@ function parseConstraint(cur: Cursor, table: ParsedTable, fks: ParsedForeignKey[
 
   if (cur.acceptWord('PRIMARY')) {
     cur.acceptWord('KEY');
+    if (!column) skipToColumns(cur);
     const names = column ? [column.name] : cur.readNameList();
     for (const colName of names) {
-      const col = table.columns.find((c) => c.name === colName);
+      const col = findColumn(table.columns, colName);
       if (col) {
         col.pk = true;
         col.nullable = false;
@@ -346,6 +470,7 @@ function parseConstraint(cur: Cursor, table: ParsedTable, fks: ParsedForeignKey[
   }
   if (cur.acceptWord('FOREIGN')) {
     cur.acceptWord('KEY');
+    skipToColumns(cur);
     const childColumns = cur.readNameList();
     if (!cur.acceptWord('REFERENCES')) return;
     const parent = cur.readName().at(-1);
@@ -362,8 +487,20 @@ function parseConstraint(cur: Cursor, table: ParsedTable, fks: ParsedForeignKey[
     return;
   }
   if (cur.acceptWord('UNIQUE')) {
-    const columns = column ? [column.name] : cur.readNameList();
-    if (columns.length) table.uniques.push({ name, columns });
+    if (column) {
+      cur.acceptWord('KEY');
+      table.uniques.push({ name, columns: [column.name] });
+      return;
+    }
+    // MySQL also writes the name here: UNIQUE KEY name (...).
+    let own: string | undefined;
+    if (cur.dialect === 'mysql') {
+      if (!cur.acceptWord('KEY')) cur.acceptWord('INDEX');
+      if (!cur.isPunct('(') && !cur.isWord('USING')) own = cur.readName().at(-1);
+    }
+    skipToColumns(cur);
+    const columns = cur.readNameList();
+    if (columns.length) table.uniques.push({ name: name ?? own, columns });
     return;
   }
   if (cur.acceptWord('CHECK')) {
@@ -380,6 +517,12 @@ function parseColumn(cur: Cursor, table: ParsedTable, fks: ParsedForeignKey[]): 
   while (!cur.done()) {
     const t = cur.peek()!;
     if (t.kind === 'word' && COLUMN_STOP.has(t.value.toUpperCase())) break;
+    if (t.kind === 'word' && typeTokens.length && TYPE_STOP[cur.dialect]?.has(t.value.toUpperCase())) break;
+    if (t.kind === 'quoted' && cur.dialect === 'sqlserver') {
+      typeTokens.push({ kind: 'word', value: t.value });
+      cur.i++;
+      continue;
+    }
     if (t.kind === 'punct' && t.value === '(') {
       typeTokens.push({ kind: 'punct', value: '(' }, ...cur.readGroup(), { kind: 'punct', value: ')' });
       continue;
@@ -388,18 +531,46 @@ function parseColumn(cur: Cursor, table: ParsedTable, fks: ParsedForeignKey[]): 
     cur.i++;
   }
 
-  const column: ParsedColumn = { name, type: joinType(typeTokens), nullable: true, pk: false };
-  const existing = table.columns.findIndex((c) => c.name === name);
+  const type = shortType(joinType(typeTokens), cur.dialect);
+  const column: ParsedColumn = { name, type: serialType(type) ?? type, nullable: true, pk: false };
+  if (serialType(type)) Object.assign(column, { identity: true, nullable: false });
+  const existing = table.columns.findIndex((c) => key(c.name) === key(name));
   if (existing >= 0) table.columns[existing] = column;
   else table.columns.push(column);
+  readAttributes(cur, table, fks, column);
+}
 
+/** A default value; the next number of a sequence makes it a numbered column. */
+function setDefault(column: ParsedColumn, expression: string, dialect: Dialect): void {
+  if (dialect === 'postgres' && /^nextval\s*\(/i.test(expression)) column.identity = true;
+  // SQL Server wraps every default: ((0)).
+  else column.defaultValue = dialect === 'sqlserver' ? unwrap(expression) : expression;
+}
+
+/** Reads what follows the type of a column. */
+function readAttributes(cur: Cursor, table: ParsedTable, fks: ParsedForeignKey[], column: ParsedColumn): void {
   while (!cur.done()) {
     if (cur.isWord('NOT') && cur.isWord('NULL', 1)) {
       column.nullable = false;
       column.nullSpecified = true;
       cur.i += 2;
+    } else if (cur.acceptWords('NOT', 'FOR', 'REPLICATION')) {
+      continue;
     } else if (cur.acceptWord('NULL')) {
       column.nullSpecified = true;
+    } else if ((cur.dialect === 'mysql' && cur.acceptWord('AUTO_INCREMENT')) || (cur.dialect === 'sqlserver' && cur.acceptWord('IDENTITY'))) {
+      Object.assign(column, { identity: true, nullable: false, nullSpecified: true });
+    } else if (cur.acceptWord('GENERATED')) {
+      // GENERATED {ALWAYS | BY DEFAULT [ON NULL]} AS IDENTITY; with an expression it is a computed column.
+      while (!cur.done() && !cur.isWord('AS')) cur.i++;
+      if (cur.acceptWords('AS', 'IDENTITY')) Object.assign(column, { identity: true, nullable: false, nullSpecified: true });
+      else cur.i++;
+    } else if (cur.dialect === 'mysql' && cur.isWord('COMMENT') && cur.peek(1)?.kind === 'string') {
+      column.comment = cur.peek(1)!.value;
+      cur.i += 2;
+    } else if (cur.acceptWords('ON', 'UPDATE')) {
+      // ON UPDATE CURRENT_TIMESTAMP (MySQL).
+      cur.i++;
     } else if (cur.acceptWord('DEFAULT')) {
       // ON NULL variant: DEFAULT ON NULL <expr>
       if (cur.isWord('ON') && cur.isWord('NULL', 1)) cur.i += 2;
@@ -418,7 +589,8 @@ function parseColumn(cur: Cursor, table: ParsedTable, fks: ParsedForeignKey[]): 
         else cur.i++;
       }
       const expression = sourceText(cur.tokens.slice(start, cur.i));
-      if (expression) column.defaultValue = expression;
+      // MySQL writes DEFAULT NULL in every column that accepts nulls.
+      if (expression && !(cur.dialect === 'mysql' && /^NULL$/i.test(expression))) setDefault(column, expression, cur.dialect);
     } else if (['CONSTRAINT', 'PRIMARY', 'REFERENCES', 'UNIQUE', 'CHECK'].some((w) => cur.isWord(w))) {
       parseConstraint(cur, table, fks, column);
     } else if (cur.isPunct('(')) {
@@ -429,8 +601,8 @@ function parseColumn(cur: Cursor, table: ParsedTable, fks: ParsedForeignKey[]): 
   }
 }
 
-function parseItem(tokens: Token[], table: ParsedTable, fks: ParsedForeignKey[]): void {
-  const cur = new Cursor(tokens);
+function parseItem(tokens: Token[], table: ParsedTable, fks: ParsedForeignKey[], dialect: Dialect): void {
+  const cur = new Cursor(tokens, dialect);
   const first = cur.peek();
   if (!first) return;
   if (first.kind === 'word' && CONSTRAINT_START.has(first.value.toUpperCase())) {
@@ -441,21 +613,131 @@ function parseItem(tokens: Token[], table: ParsedTable, fks: ParsedForeignKey[])
 }
 
 /** ALTER TABLE ... MODIFY: changes only what is written (type, DEFAULT, NULL / NOT NULL, inline constraints). */
-function parseModify(tokens: Token[], table: ParsedTable, fks: ParsedForeignKey[], warnings: string[]): void {
+function parseModify(tokens: Token[], table: ParsedTable, fks: ParsedForeignKey[], warnings: string[], dialect: Dialect): void {
   const scratch: ParsedTable = { name: table.name, columns: [], uniques: table.uniques, checks: table.checks };
-  parseColumn(new Cursor(tokens), scratch, fks);
+  parseColumn(new Cursor(tokens, dialect), scratch, fks);
   const change = scratch.columns[0];
   if (!change) return;
   if (scratch.pkName) table.pkName = scratch.pkName;
-  const column = table.columns.find((c) => c.name === change.name);
+  // Out of Oracle the whole column is written again: without NOT NULL it accepts nulls.
+  if (dialect !== 'oracle') change.nullSpecified = true;
+  changeColumn(table, change, warnings);
+}
+
+function changeColumn(table: ParsedTable, change: ParsedColumn, warnings: string[]): void {
+  const column = findColumn(table.columns, change.name);
   if (column) applyChange(column, change);
   else if (table.partial) table.partial.modified.push(change);
   else warnings.push(`ALTER TABLE ${table.name} MODIFY: la columna ${change.name} no existe; se omitió.`);
 }
 
+/** ALTER TABLE ... ALTER COLUMN name ... (PostgreSQL, SQL Server). Returns whether it changes something drawn. */
+function parseAlterColumn(cur: Cursor, table: ParsedTable, fks: ParsedForeignKey[], warnings: string[]): boolean {
+  if (cur.dialect === 'sqlserver') {
+    parseModify(cur.tokens.slice(cur.i), table, fks, warnings, cur.dialect);
+    return true;
+  }
+  const name = cur.readName().at(-1);
+  if (!name) return false;
+  const change: ParsedColumn = { name, type: '', nullable: true, pk: false };
+  if (cur.acceptWords('SET', 'NOT', 'NULL')) Object.assign(change, { nullable: false, nullSpecified: true });
+  else if (cur.acceptWords('DROP', 'NOT', 'NULL')) change.nullSpecified = true;
+  else if (cur.acceptWords('DROP', 'DEFAULT')) change.dropDefault = true;
+  else if (cur.acceptWords('SET', 'DEFAULT')) setDefault(change, sourceText(cur.tokens.slice(cur.i)), cur.dialect);
+  else if (cur.acceptWords('ADD', 'GENERATED')) Object.assign(change, { identity: true, nullable: false, nullSpecified: true });
+  else if (cur.acceptWord('TYPE') || cur.acceptWords('SET', 'DATA', 'TYPE')) {
+    const rest = cur.tokens.slice(cur.i);
+    const using = rest.findIndex((t) => t.kind === 'word' && /^(USING|COLLATE)$/i.test(t.value));
+    change.type = shortType(joinType(using < 0 ? rest : rest.slice(0, using)), cur.dialect);
+  } else return false;
+  changeColumn(table, change, warnings);
+  return true;
+}
+
+/** Actions of ALTER TABLE that are not ADD: after one of these, a comma does not go on adding. */
+const OTHER_ACTIONS = new Set(
+  (
+    'ALTER DROP RENAME OWNER SET RESET ENABLE DISABLE CHECK NOCHECK REPLICA CLUSTER ATTACH DETACH INHERIT VALIDATE ENGINE ' +
+    'AUTO_INCREMENT CONVERT DEFAULT COMMENT SWITCH REBUILD MODIFY CHANGE'
+  ).split(' '),
+);
+
+/** SQL Server: [CONSTRAINT name] DEFAULT value FOR column. Null when it is something else. */
+function readDefaultFor(tokens: Token[], dialect: Dialect): ParsedColumn | null {
+  const words = wordsOf(tokens);
+  const at = words[0] === 'CONSTRAINT' ? 2 : 0;
+  const target = words.lastIndexOf('FOR');
+  if (dialect !== 'sqlserver' || words[at] !== 'DEFAULT' || target < at) return null;
+  const name = new Cursor(tokens.slice(target + 1), dialect).readName().at(-1);
+  if (!name) return null;
+  const change: ParsedColumn = { name, type: '', nullable: true, pk: false };
+  setDefault(change, sourceText(tokens.slice(at + 1, target)), dialect);
+  return change;
+}
+
+/**
+ * ALTER TABLE in PostgreSQL, MySQL and SQL Server: several changes separated by commas. Returns whether
+ * there was something to draw.
+ */
+function parseAlter(cur: Cursor, tableOf: () => ParsedTable, fks: ParsedForeignKey[], warnings: string[]): boolean {
+  const { dialect } = cur;
+  let drawn = false;
+  let adding = false;
+  if (!cur.acceptWords('WITH', 'CHECK')) cur.acceptWords('WITH', 'NOCHECK');
+  for (const item of splitTopLevel(cur.tokens.slice(cur.i))) {
+    const part = new Cursor(item, dialect);
+    if (part.acceptWord('ADD')) adding = true;
+    else if (startsWith(item, OTHER_ACTIONS)) adding = false;
+
+    if (adding) {
+      // SQL Server goes on after the comma without repeating ADD.
+      part.acceptWord('COLUMN');
+      part.acceptWords('IF', 'NOT', 'EXISTS');
+      // MySQL also writes ADD (a INT, b INT).
+      for (const one of part.isPunct('(') ? splitTopLevel(part.readGroup()) : [item.slice(part.i)]) {
+        if (startsWith(one, NOT_DRAWN[dialect])) continue;
+        const value = readDefaultFor(one, dialect);
+        if (value) changeColumn(tableOf(), value, warnings);
+        else parseItem(one, tableOf(), fks, dialect);
+        drawn = true;
+      }
+    } else if (dialect === 'mysql' && (part.isWord('MODIFY') || part.isWord('CHANGE'))) {
+      const renames = part.isWord('CHANGE');
+      part.i++;
+      part.acceptWord('COLUMN');
+      const table = tableOf();
+      if (renames) {
+        // CHANGE old new type ...
+        const column = findColumn(table.columns, part.readName().at(-1) ?? '');
+        const next = new Cursor(item.slice(part.i), dialect).readName().at(-1);
+        if (column && next) column.name = next;
+      }
+      parseModify(item.slice(part.i), table, fks, warnings, dialect);
+      drawn = true;
+    } else if (part.acceptWord('ALTER')) {
+      part.acceptWord('COLUMN');
+      if (parseAlterColumn(part, tableOf(), fks, warnings)) drawn = true;
+    }
+  }
+  return drawn;
+}
+
+/** sp_addextendedproperty 'MS_Description', text, 'SCHEMA', s, 'TABLE', t [, 'COLUMN', c]: a comment in SQL Server. */
+function readDescription(statement: Token[]): { table: string; column?: string; text: string } | null {
+  const texts = statement.filter((t) => t.kind === 'string').map((t) => t.value);
+  if (!statement.some((t) => /^sp_(add|update)extendedproperty$/i.test(t.value)) || texts[0]?.toUpperCase() !== 'MS_DESCRIPTION') return null;
+  const [, text, , , kind, table, inner, column] = texts;
+  if (kind?.toUpperCase() !== 'TABLE' || !table) return null;
+  if (inner && inner.toUpperCase() !== 'COLUMN') return null;
+  return { table, column, text };
+}
+
 function applyChange(column: ParsedColumn | Column, change: ParsedColumn): void {
   if (change.type) column.type = change.type;
   if (change.defaultValue !== undefined) column.defaultValue = change.defaultValue;
+  if (change.dropDefault || change.identity) delete column.defaultValue;
+  if (change.identity) column.identity = true;
+  if (change.comment !== undefined) column.comment = change.comment;
   if (change.nullSpecified) column.nullable = change.nullable;
   if (change.pk) column.pk = true;
   if (column.pk) column.nullable = false;
@@ -467,54 +749,73 @@ function statementKey(cur: Cursor): string {
   return ['CREATE', 'ALTER', 'DROP', 'GRANT'].includes(words[0]) ? words.join(' ') : words[0];
 }
 
-export function parseOracleScript(sql: string): ParsedScript {
-  const result: ParsedScript = { tables: [], foreignKeys: [], ignored: {}, warnings: [] };
+export const parseOracleScript = (sql: string): ParsedScript => parseScript(sql, 'oracle');
+
+export function parseScript(sql: string, dialect: Dialect): ParsedScript {
+  const result: ParsedScript = { tables: [], foreignKeys: [], ignored: {}, warnings: [], dialect };
   const byName = new Map<string, ParsedTable>();
   /** The table, or a list of changes for it when the script does not create it. */
   const tableOrChanges = (name: string): ParsedTable => {
-    let table = byName.get(name);
+    let table = byName.get(key(name));
     if (!table) {
       table = { name, columns: [], uniques: [], checks: [], partial: { modified: [], pkColumns: [], comments: new Map() } };
-      byName.set(name, table);
+      byName.set(key(name), table);
       result.tables.push(table);
     }
     return table;
   };
   const ignore = (cur: Cursor) => {
-    const key = statementKey(cur);
-    result.ignored[key] = (result.ignored[key] ?? 0) + 1;
+    const what = statementKey(cur);
+    result.ignored[what] = (result.ignored[what] ?? 0) + 1;
+  };
+  const setComment = (tableName: string, columnName: string | undefined, text: string) => {
+    const table = tableOrChanges(tableName);
+    if (columnName === undefined) {
+      table.comment = text;
+      return;
+    }
+    const column = findColumn(table.columns, columnName);
+    if (column) column.comment = text;
+    else table.partial?.comments.set(columnName, text);
   };
 
-  for (const statement of splitStatements(tokenize(sql))) {
-    const cur = new Cursor(statement);
+  for (const statement of splitStatements(tokenize(sql, dialect), dialect)) {
+    const cur = new Cursor(statement, dialect);
 
     // CREATE [GLOBAL|PRIVATE TEMPORARY] TABLE name ( ... )
     if (cur.isWord('CREATE')) {
       cur.i++;
-      while (['GLOBAL', 'PRIVATE', 'TEMPORARY', 'SHARDED', 'DUPLICATED', 'IMMUTABLE', 'BLOCKCHAIN'].some((w) => cur.isWord(w))) cur.i++;
+      while (['GLOBAL', 'PRIVATE', 'TEMPORARY', 'SHARDED', 'DUPLICATED', 'IMMUTABLE', 'BLOCKCHAIN', 'LOCAL', 'TEMP', 'UNLOGGED', 'FOREIGN'].some((w) => cur.isWord(w))) cur.i++;
       if (cur.acceptWord('TABLE')) {
+        cur.acceptWords('IF', 'NOT', 'EXISTS');
         const name = cur.readName().at(-1);
         if (!name || !cur.isPunct('(')) {
           result.warnings.push(`No se pudo leer la tabla ${name ?? ''} (¿CREATE TABLE ... AS SELECT?); se omitió.`);
           continue;
         }
-        if (byName.has(name)) {
+        if (byName.has(key(name))) {
           result.warnings.push(
-            byName.get(name)?.partial
+            byName.get(key(name))?.partial
               ? `La tabla ${name} se cambia antes de su CREATE TABLE; esos cambios se omitieron.`
               : `La tabla ${name} se define dos veces; se usó la última.`,
           );
-          result.tables = result.tables.filter((t) => t.name !== name);
-          result.foreignKeys = result.foreignKeys.filter((fk) => fk.child !== name);
+          result.tables = result.tables.filter((t) => key(t.name) !== key(name));
+          result.foreignKeys = result.foreignKeys.filter((fk) => key(fk.child) !== key(name));
         }
         const table: ParsedTable = { name, columns: [], uniques: [], checks: [] };
         // Columns first, so table-level constraints can find them regardless of order.
-        const items = splitTopLevel(cur.readGroup());
-        const isConstraint = (item: Token[]) =>
-          item[0]?.kind === 'word' && CONSTRAINT_START.has(item[0].value.toUpperCase());
-        items.filter((item) => !isConstraint(item)).forEach((item) => parseItem(item, table, result.foreignKeys));
-        items.filter(isConstraint).forEach((item) => parseItem(item, table, result.foreignKeys));
-        byName.set(name, table);
+        const items = splitTopLevel(cur.readGroup()).filter((item) => !startsWith(item, NOT_DRAWN[dialect]));
+        const isConstraint = (item: Token[]) => startsWith(item, CONSTRAINT_START);
+        items.filter((item) => !isConstraint(item)).forEach((item) => parseItem(item, table, result.foreignKeys, dialect));
+        items.filter(isConstraint).forEach((item) => parseItem(item, table, result.foreignKeys, dialect));
+        if (dialect === 'mysql') {
+          // ) ENGINE=InnoDB COMMENT='...'
+          const options = statement.slice(cur.i);
+          const at = wordsOf(options).lastIndexOf('COMMENT');
+          const text = at < 0 ? undefined : options.slice(at + 1, at + 3).find((t) => t.kind === 'string');
+          if (text) table.comment = text.value;
+        }
+        byName.set(key(name), table);
         result.tables.push(table);
         continue;
       }
@@ -526,6 +827,16 @@ export function parseOracleScript(sql: string): ParsedScript {
     // ALTER TABLE name ADD ( ... ) | ADD CONSTRAINT ... | ADD column ... | MODIFY ( ... ) | MODIFY column ...
     if (cur.isWord('ALTER') && cur.isWord('TABLE', 1)) {
       cur.i += 2;
+      if (dialect !== 'oracle') {
+        cur.acceptWords('IF', 'EXISTS');
+        cur.acceptWord('ONLY');
+        const altered = cur.readName().at(-1);
+        if (!altered || !parseAlter(cur, () => tableOrChanges(altered), result.foreignKeys, result.warnings)) {
+          cur.i = 0;
+          ignore(cur);
+        }
+        continue;
+      }
       const name = cur.readName().at(-1);
       const isAdd = () => cur.isWord('ADD');
       // MODIFY also changes partitions, constraints and storage, which are not drawn.
@@ -542,8 +853,8 @@ export function parseOracleScript(sql: string): ParsedScript {
             cur.i = cur.tokens.length;
           }
           for (const item of items) {
-            if (add) parseItem(item, table, result.foreignKeys);
-            else parseModify(item, table, result.foreignKeys, result.warnings);
+            if (add) parseItem(item, table, result.foreignKeys, dialect);
+            else parseModify(item, table, result.foreignKeys, result.warnings, dialect);
           }
         }
         continue;
@@ -561,17 +872,14 @@ export function parseOracleScript(sql: string): ParsedScript {
       const parts = cur.readName();
       const text = cur.acceptWord('IS') ? cur.peek() : undefined;
       if (text?.kind !== 'string') continue;
-      if (onColumn) {
-        const [tableName, columnName] = parts.slice(-2);
-        if (!tableName || !columnName) continue;
-        const table = tableOrChanges(tableName);
-        const column = table.columns.find((c) => c.name === columnName);
-        if (column) column.comment = text.value;
-        else table.partial?.comments.set(columnName, text.value);
-      } else {
-        const name = parts.at(-1);
-        if (name) tableOrChanges(name).comment = text.value;
-      }
+      const [tableName, columnName] = onColumn ? parts.slice(-2) : [parts.at(-1), undefined];
+      if (tableName && (columnName || !onColumn)) setComment(tableName, columnName, text.value);
+      continue;
+    }
+
+    const description = dialect === 'sqlserver' ? readDescription(statement) : null;
+    if (description) {
+      setComment(description.table, description.column, description.text);
       continue;
     }
 
@@ -602,8 +910,26 @@ export type ImportResult = {
   warnings: string[];
 };
 
-
-const key = (name: string) => name.trim().toUpperCase();
+/** The script's types and defaults, written for another database. */
+export function translateScript(parsed: ParsedScript, to: Dialect): ParsedScript {
+  if (parsed.dialect === to) return parsed;
+  const warnings = [...parsed.warnings];
+  const joined = new Set(
+    parsed.foreignKeys.flatMap((fk) => [...fk.childColumns.map((c) => `${key(fk.child)}.${key(c)}`), ...(fk.parentColumns ?? []).map((c) => `${key(fk.parent)}.${key(c)}`)]),
+  );
+  const translate = (table: ParsedTable) => (c: ParsedColumn): ParsedColumn => {
+    const type = convertType(c.type, parsed.dialect, to, c.pk || !!c.identity || joined.has(`${key(table.name)}.${key(c.name)}`));
+    const value = c.defaultValue === undefined ? undefined : convertDefault(c.defaultValue, parsed.dialect, to, type.text);
+    for (const warning of [type.warning, value?.warning]) if (warning) warnings.push(`${table.name}.${c.name}: ${warning}`);
+    return { ...c, type: type.text, defaultValue: value?.text };
+  };
+  const tables = parsed.tables.map((t) => ({
+    ...t,
+    columns: t.columns.map(translate(t)),
+    partial: t.partial && { ...t.partial, modified: t.partial.modified.map(translate(t)) },
+  }));
+  return { ...parsed, dialect: to, tables, warnings };
+}
 
 export function buildDiagram(parsed: ParsedScript, existing: TableNode[], options: ImportOptions, existingEdges: RelationEdge[] = []): ImportResult {
   const warnings = [...parsed.warnings];
@@ -653,7 +979,7 @@ export function buildDiagram(parsed: ParsedScript, existing: TableNode[], option
     const found = nodes.get(key(table.name));
     const altered =
       table.columns.length + partial.modified.length + partial.pkColumns.length + table.uniques.length + table.checks.length > 0 ||
-      parsed.foreignKeys.some((fk) => fk.child === table.name);
+      parsed.foreignKeys.some((fk) => key(fk.child) === key(table.name));
     if (!found) {
       if (options.mode === 'replace' && existing.some((n) => key(n.data.name) === key(table.name))) replacedByMistake.push(table.name);
       if (!altered) {
@@ -695,6 +1021,7 @@ export function buildDiagram(parsed: ParsedScript, existing: TableNode[], option
         status: 'new',
         comment: c.comment,
         defaultValue: c.defaultValue,
+        ...(c.identity ? { identity: true } : {}),
       });
     }
     const missing = (name: string, what: string) => warnings.push(`${what}: la columna ${table.name}.${name} no existe en el diagrama; se omitió.`);
@@ -749,6 +1076,7 @@ export function buildDiagram(parsed: ParsedScript, existing: TableNode[], option
       nullable: c.nullable && !c.pk,
       comment: c.comment,
       defaultValue: c.defaultValue,
+      ...(c.identity ? { identity: true } : {}),
     }));
     const idOf = (name: string) => columns.find((c) => key(c.name) === key(name))?.id;
 

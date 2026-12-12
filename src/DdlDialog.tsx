@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { generateOracleDdl, type DdlOptions } from './ddl';
+import { generateDdl, type DdlOptions } from './ddl';
+import { DIALECTS, DIALECT_LABELS, type Dialect } from './dialects';
 import { downloadText, safeFileName } from './io';
 import type { RelationEdge, TableNode } from './types';
+import { useCopy } from './useCopy';
 
 const OPTIONS_KEY = 'er-designer:ddl-options';
 
@@ -9,6 +11,8 @@ type Props = {
   diagramName: string;
   nodes: TableNode[];
   edges: RelationEdge[];
+  /** Database the diagram is written for. */
+  dialect: Dialect;
   onClose: () => void;
 };
 
@@ -22,13 +26,14 @@ function loadOptions(): DdlOptions {
   }
 }
 
-export default function DdlDialog({ diagramName, nodes, edges, onClose }: Props) {
+export default function DdlDialog({ diagramName, nodes, edges, dialect, onClose }: Props) {
+  const [target, setTarget] = useState(dialect);
   const [options, setOptions] = useState<DdlOptions>(loadOptions);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   const textArea = useRef<HTMLTextAreaElement>(null);
   const { sql, warnings } = useMemo(
-    () => generateOracleDdl(diagramName, nodes, edges, options),
-    [diagramName, nodes, edges, options],
+    () => generateDdl(diagramName, nodes, edges, { ...options, dialect: target, from: dialect }),
+    [diagramName, nodes, edges, options, target, dialect],
   );
 
   useEffect(() => {
@@ -45,29 +50,27 @@ export default function DdlDialog({ diagramName, nodes, edges, onClose }: Props)
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(sql);
-    } catch {
-      // Clipboard API can be unavailable (e.g. some file:// contexts): fall back to a selection copy.
-      textArea.current?.select();
-      document.execCommand('copy');
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
-
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-label="Script SQL de Oracle">
+      <div className="modal" role="dialog" aria-label="Script SQL">
         <header className="modal-header">
-          <h3>Script SQL (Oracle)</h3>
+          <h3>Script SQL ({DIALECT_LABELS[target]})</h3>
           <button onClick={onClose} title="Cerrar (Esc)">
             ✕
           </button>
         </header>
 
         <div className="modal-options">
+          <label>
+            Base de datos
+            <select value={target} onChange={(e) => setTarget(e.target.value as Dialect)}>
+              {DIALECTS.map((d) => (
+                <option key={d} value={d}>
+                  {DIALECT_LABELS[d]}
+                </option>
+              ))}
+            </select>
+          </label>
           <label>
             Esquema (opcional)
             <input
@@ -86,6 +89,11 @@ export default function DdlDialog({ diagramName, nodes, edges, onClose }: Props)
           </label>
         </div>
 
+        {target !== dialect && (
+          <p className="hint">
+            El diagrama está escrito para {DIALECT_LABELS[dialect]}: aquí los tipos se convierten a {DIALECT_LABELS[target]}, sin cambiar el diagrama.
+          </p>
+        )}
         {warnings.length > 0 && (
           <div className="modal-warnings">
             <strong>Avisos ({warnings.length})</strong>
@@ -101,7 +109,7 @@ export default function DdlDialog({ diagramName, nodes, edges, onClose }: Props)
 
         <footer className="modal-footer">
           <span className="hint">Las FK se crean con ALTER TABLE al final, así no importa el orden de las tablas.</span>
-          <button onClick={copy}>{copied ? '¡Copiado!' : 'Copiar'}</button>
+          <button onClick={() => copy(sql, textArea.current)}>{copied ? '¡Copiado!' : 'Copiar'}</button>
           <button
             className="primary"
             onClick={() => downloadText(sql, `${safeFileName(diagramName)}.sql`, 'application/sql')}

@@ -1,6 +1,7 @@
 import { cleanBlocks } from './noteText';
 import { cleanFormat, cleanLine, validFontSize } from './format';
 import { squared } from './dataTable';
+import { isDialect } from './dialects';
 import { cleanTasks } from './gantt';
 import { cleanLook } from './tableLook';
 import { cleanTheme } from './themes';
@@ -80,6 +81,7 @@ function upgradeStyle(style: Partial<DiagramStyle> | undefined): DiagramStyle {
   for (const key of Object.keys(DEFAULT_STYLE) as (keyof DiagramStyle)[]) {
     if (typeof result[key] !== typeof DEFAULT_STYLE[key]) Object.assign(result, { [key]: DEFAULT_STYLE[key] });
   }
+  if (result.dialect !== undefined && !isDialect(result.dialect)) delete result.dialect;
   if (result.customTheme !== undefined) {
     const theme = cleanTheme(result.customTheme);
     if (theme) result.customTheme = theme;
@@ -115,6 +117,7 @@ function cleanNodes(list: unknown[]): AppNode[] {
           pk: !!c.pk,
           fk: !!c.fk,
           nullable: c.nullable !== false,
+          ...(c.identity === undefined ? {} : { identity: c.identity === true }),
         }));
       data = {
         ...dropNonText(d, ['comment', 'footer', 'pkName']),
